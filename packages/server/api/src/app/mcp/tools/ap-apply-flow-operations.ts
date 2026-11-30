@@ -93,7 +93,7 @@ export const apApplyFlowOperationsTool = ({ mcp, userId }: McpToolContext, log: 
             const { data: review, error: reviewError } = await tryCatch(async () => {
                 const { version } = await flowService(log).getOnePopulatedOrThrow({ id: flowId, projectId: mcp.projectId })
                 const problems = await remainingProblems({ trigger: version.trigger, platformId: project.platformId, log })
-                return { problems, displayName: version.displayName, flowSteps: buildFlowReview.flowStepStates({ trigger: version.trigger, problemStepNames: new Set(Object.keys(problems)) }) }
+                return { problems, displayName: version.displayName, flowSteps: buildFlowReview.flowStepStates({ trigger: version.trigger, problemStepNames: new Set(Object.keys(problems)), problems: Object.entries(problems).flatMap(([step, messages]) => messages.map((message) => ({ step, message }))) }) }
             })
             if (!isNil(reviewError)) {
                 log.warn({ error: { name: reviewError.name, message: reviewError.message }, flow: { id: flowId }, project: { id: mcp.projectId } }, '[apApplyFlowOperationsTool] operations applied but the flow could not be read back')

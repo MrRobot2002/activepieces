@@ -1,5 +1,5 @@
 import { formulaEvaluator } from '@activepieces/core-formula'
-import { isNil, isObject, tryCatch, tryCatchSync } from '@activepieces/core-utils'
+import { isNil, isObject, spreadIfDefined, tryCatch, tryCatchSync } from '@activepieces/core-utils'
 import { PiecePropertyMap, PropertyType } from '@activepieces/pieces-framework'
 import { FlowActionType, flowStructureUtil, FlowTrigger, FlowTriggerType, PopulatedFlow, PropertyExecutionType, PropertySettings, RouterActionSettingsWithValidation, Step } from '@activepieces/shared'
 import { FastifyBaseLogger } from 'fastify'
@@ -83,13 +83,31 @@ async function findProblems({ trigger, invalidReasons, labelProblems, platformId
     return all.filter((_, index) => keys.indexOf(keys[index]) === index)
 }
 
-function flowStepStates({ trigger, problemStepNames, skippedDisplayNames = [] }: {
+function withoutStepPrefix({ stepName, message }: { stepName: string, message: string }): string {
+    const colon = message.indexOf(': ')
+    const head = colon === -1 ? '' : message.slice(0, colon).trim()
+    const prefixed = head === stepName || head.startsWith(`${stepName}.`)
+    return prefixed ? message.slice(colon + 2).trim() : message.trim()
+}
+
+function firstProblemText({ stepName, problems }: { stepName: string, problems: FlowProblem[] }): string | undefined {
+    const texts = problems.filter((problem) => problem.step === stepName).map((problem) => withoutStepPrefix({ stepName, message: problem.message }))
+    return texts.find((text) => text.length > 0)
+}
+
+function flowStepStates({ trigger, problemStepNames, problems = [], skippedDisplayNames = [] }: {
     trigger: FlowTrigger
     problemStepNames: Set<string>
+    problems?: FlowProblem[]
     skippedDisplayNames?: string[]
 }): FlowStepState[] {
     return [
-        ...flowStructureUtil.getAllSteps(trigger).map((step) => ({ displayName: step.displayName, state: problemStepNames.has(step.name) ? 'problem' as const : 'ok' as const })),
+        ...flowStructureUtil.getAllSteps(trigger).map((step): FlowStepState => {
+            if (!problemStepNames.has(step.name)) {
+                return { displayName: step.displayName, state: 'ok' }
+            }
+            return { displayName: step.displayName, state: 'problem', ...spreadIfDefined('problem', firstProblemText({ stepName: step.name, problems })) }
+        }),
         ...skippedDisplayNames.map((displayName) => ({ displayName, state: 'skipped' as const })),
     ]
 }
@@ -97,8 +115,9 @@ function flowStepStates({ trigger, problemStepNames, skippedDisplayNames = [] }:
 function flowState(flow: PopulatedFlow): { flowId: string, flowName: string, flowSteps: FlowStepState[] } {
     const { trigger } = flow.version
     const invalidStepNames = flowStructureUtil.getAllSteps(trigger).filter((step) => !step.valid).map((step) => step.name)
-    const flowIssueStepNames = flowValidation.validateFlow({ trigger }).issues.filter((issue) => issue.severity !== 'info').map((issue) => issue.stepName)
-    return { flowId: flow.id, flowName: flow.version.displayName, flowSteps: flowStepStates({ trigger, problemStepNames: new Set([...invalidStepNames, ...flowIssueStepNames]) }) }
+    const issueProblems = flowValidation.validateFlow({ trigger }).issues.filter((issue) => issue.severity !== 'info').map((issue) => ({ step: issue.stepName, message: issue.message }))
+    const flowIssueStepNames = issueProblems.map((problem) => problem.step)
+    return { flowId: flow.id, flowName: flow.version.displayName, flowSteps: flowStepStates({ trigger, problemStepNames: new Set([...invalidStepNames, ...flowIssueStepNames]), problems: issueProblems }) }
 }
 
 function labelNote(resolution: LabelResolution): string {
@@ -419,6 +438,7 @@ type LabelResolution = {
 export type FlowStepState = {
     displayName: string
     state: 'ok' | 'problem' | 'skipped'
+    problem?: string
 }
 
 export type FlowProblem = {

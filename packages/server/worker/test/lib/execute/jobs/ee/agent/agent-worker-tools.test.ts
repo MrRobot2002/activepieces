@@ -968,6 +968,20 @@ describe('buildPlanSync', () => {
         expect(next).toMatchObject({ phase: 'building', flowId: 'f1' })
     })
 
+    it('puts the setup problem of a broken step on its row, and only there', () => {
+        const flow = built({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [{ displayName: 'Classify urgency', state: 'ok' }, { displayName: 'Ping me on Slack', state: 'problem', problem: 'Choose a Slack connection for this step' }] } })
+        const next = buildPlanSync.withBuiltRows({ plan: PLAN, builtFlows: [flow], plannedRows: [] })
+
+        expect(next.steps.map((step) => step.error)).toEqual([undefined, 'Choose a Slack connection for this step'])
+    })
+
+    it('drops the problem text once the step is fixed on rebuild', () => {
+        const flow = built(result({ flowId: 'f1', name: 'Email triage', steps: [['Ping me on Slack', 'ok']] }))
+        const next = buildPlanSync.withBuiltRows({ plan: PLAN, builtFlows: [flow], plannedRows: [] })
+
+        expect(next.steps[0]).not.toHaveProperty('error')
+    })
+
     it('shows one row per flow for a solution of several flows', () => {
         const flows = [
             built(result({ flowId: 'f1', name: 'Morning task digest', steps: [['every_day', 'ok'], ['Send morning digest', 'ok']] })),

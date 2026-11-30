@@ -1,5 +1,5 @@
-import { isNil, tryCatch } from '@activepieces/core-utils'
-import { ActionPreviewEvent, SendAgentEmailResponse } from '@activepieces/shared'
+import { isNil, spreadIfDefined, tryCatch } from '@activepieces/core-utils'
+import { ActionPreviewEvent, agentReceiptTitle, SendAgentEmailResponse } from '@activepieces/shared'
 import { tool, ToolSet } from 'ai'
 import { z } from 'zod'
 import { AgentEventEmitter, cardTitleFields, GateDecision, gateNoResponseMessage } from './tool-primitives'
@@ -60,6 +60,7 @@ export function createEmailTools({ sendEmail, eventEmitter, userEmail, waitForAp
                 eventEmitter.emitActionReceipt({
                     toolCallId: options.toolCallId,
                     actionDisplayName: toolInput.doneTitle ?? displayName,
+                    ...spreadIfDefined('title', agentReceiptTitle.of(toolInput.doneTitle)),
                     pieceName: 'email',
                     status: sent ? 'success' : 'failed',
                     output: { content: [{ type: 'text', text: message }] },

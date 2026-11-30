@@ -1,5 +1,5 @@
 import { ActivepiecesAiBilling, AIProviderName, isNil, isObject, spreadIfDefined, toError } from '@activepieces/core-utils';
-import { agentPersistenceUtils, agentToolClassification, agentToolSkills, PersistedAgentPart, PersistedAgentPartType, PersistedToolCallStatus } from '@activepieces/shared';
+import { agentPersistenceUtils, agentReceiptTitle, agentToolClassification, agentToolSkills, PersistedAgentPart, PersistedAgentPartType, PersistedToolCallStatus } from '@activepieces/shared';
 import { agentProviderOptions } from './agent-provider-options'
 import { AI_TRACE_RUNTIME_CONTEXT, AiTraceContext, aiObservability } from './ai-observability'
 import { ModelMessage, TelemetryOptions } from 'ai'
@@ -326,6 +326,7 @@ function buildStepParts({ content }: {
                         type: PersistedAgentPartType.ACTION_RECEIPT,
                         toolCallId: part.toolCallId ?? '',
                         actionDisplayName: title ?? toolName,
+                        ...spreadIfDefined('title', agentReceiptTitle.of(input['doneTitle'])),
                         pieceName: typeof input['pieceName'] === 'string' ? input['pieceName'] : '',
                         ...spreadIfDefined('connectionLabel', connectionLabel),
                         status: isAppSuccess ? 'success' : 'failed',

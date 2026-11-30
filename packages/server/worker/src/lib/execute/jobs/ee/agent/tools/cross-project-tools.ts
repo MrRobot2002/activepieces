@@ -1,5 +1,5 @@
 import { isNil, isObject, spreadIfDefined, tryCatch } from '@activepieces/core-utils'
-import { ActionPreviewEvent, agentToolClassification } from '@activepieces/shared'
+import { ActionPreviewEvent, agentReceiptTitle, agentToolClassification } from '@activepieces/shared'
 import { tool, ToolExecutionOptions, ToolSet } from 'ai'
 import { z } from 'zod'
 import { executeBatchAction, MAX_BATCH_SIZE, MAX_IDENTICAL_ACTION_FAILURES } from './configured-tools'
@@ -227,6 +227,7 @@ export function createCrossProjectTools({ executeTool, eventEmitter, waitForAppr
                     eventEmitter.emitActionReceipt({
                         toolCallId: options.toolCallId,
                         actionDisplayName: toolInput.title ?? toolInput.actionName,
+                        ...spreadIfDefined('title', agentReceiptTitle.of(toolInput.doneTitle)),
                         pieceName: toolInput.pieceName,
                         connectionLabel: typeof meta?.['connectionLabel'] === 'string' ? meta['connectionLabel'] : undefined,
                         status: rawSuccess ? 'success' : 'failed',

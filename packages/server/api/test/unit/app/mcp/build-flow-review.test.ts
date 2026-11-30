@@ -102,6 +102,44 @@ describe('buildFlowReview.findProblems', () => {
     })
 })
 
+describe('buildFlowReview.flowStepStates', () => {
+    const trigger = flowWithAction({ actionName: 'send_email', valid: false })
+    const states = (problems: { step: string, field?: string, message: string }[] | undefined): ReturnType<typeof buildFlowReview.flowStepStates> => buildFlowReview.flowStepStates({ trigger, problemStepNames: new Set(['step_1']), problems })
+
+    it('gives a problem step its first problem as plain text', () => {
+        const result = states([{ step: 'step_1', field: 'auth', message: 'connection required' }, { step: 'step_1', message: 'second' }])
+
+        expect(result.find((step) => step.state === 'problem')?.problem).toBe('connection required')
+    })
+
+    it('leaves the text out when the step has no problem to show', () => {
+        const result = states(undefined)
+
+        expect(result.find((step) => step.state === 'problem')).not.toHaveProperty('problem')
+    })
+
+    it.each([
+        'step_1.auth: connection required',
+        'step_1: connection required',
+    ])('removes the step prefix from "%s"', (message) => {
+        const result = states([{ step: 'step_1', message }])
+
+        expect(result.find((step) => step.state === 'problem')?.problem).toBe('connection required')
+    })
+
+    it('keeps a colon that is part of the message', () => {
+        const result = states([{ step: 'step_1', message: 'Note: pick a sheet' }])
+
+        expect(result.find((step) => step.state === 'problem')?.problem).toBe('Note: pick a sheet')
+    })
+
+    it('adds no text to a step that is fine', () => {
+        const result = buildFlowReview.flowStepStates({ trigger, problemStepNames: new Set(), problems: [{ step: 'step_1', message: 'x' }] })
+
+        expect(result.every((step) => step.state === 'ok' && !('problem' in step))).toBe(true)
+    })
+})
+
 describe('buildFlowReview.resolveDropdownLabels', () => {
     beforeEach(mockPieces)
 

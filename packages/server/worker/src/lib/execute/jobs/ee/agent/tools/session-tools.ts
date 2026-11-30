@@ -292,7 +292,7 @@ function builtFlowOf({ result }: { result: unknown }): BuiltFlow | null {
         flowId: structured['flowId'],
         name: [structured['flowName'], structured['displayName']].find((name): name is string => typeof name === 'string') ?? 'Automation',
         steps: structured['flowSteps'].flatMap((step) => isObject(step) && typeof step['displayName'] === 'string'
-            ? [{ label: readableLabel(step['displayName']), done: step['state'] === 'ok' }]
+            ? [{ label: readableLabel(step['displayName']), done: step['state'] === 'ok', ...spreadIfDefined('problem', nonBlank(step['problem'])) }]
             : []),
     }
 }
@@ -313,7 +313,7 @@ function withBuiltRows({ plan, builtFlows, plannedRows }: { plan: BuildPlanEvent
     const steps = plannedRows.some((row) => !isNil(row.flowName))
         ? plannedFlowRows({ plannedRows, builtFlows, flowRow, finished })
         : builtFlows.length === 1
-            ? firstFlow.steps.map((step, index) => ({ id: `${firstFlow.flowId}:${index}`, label: step.label, status: status(step.done) }))
+            ? firstFlow.steps.map((step, index) => ({ id: `${firstFlow.flowId}:${index}`, label: step.label, status: status(step.done), ...spreadIfDefined('error', step.done ? undefined : step.problem) }))
             : builtFlows.map(flowRow)
     return {
         ...plan,
@@ -339,6 +339,10 @@ function plannedFlowRows({ plannedRows, builtFlows, flowRow, finished }: { plann
         return [flowRow(flow)]
     })
     return [...planned, ...builtFlows.filter((flow) => !shown.has(flow.flowId)).map(flowRow)]
+}
+
+function nonBlank(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
 }
 
 function comparableName(name: string): string {
@@ -376,5 +380,5 @@ type PlannedRow = BuildPlanStep & { flowName?: string }
 type BuiltFlow = {
     flowId: string
     name: string
-    steps: { label: string, done: boolean }[]
+    steps: { label: string, done: boolean, problem?: string }[]
 }
