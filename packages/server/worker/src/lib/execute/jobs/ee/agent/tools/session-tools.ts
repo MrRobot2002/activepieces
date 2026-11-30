@@ -313,7 +313,10 @@ function withBuiltRows({ plan, builtFlows, plannedRows }: { plan: BuildPlanEvent
     const steps = plannedRows.some((row) => !isNil(row.flowName))
         ? plannedFlowRows({ plannedRows, builtFlows, flowRow, finished })
         : builtFlows.length === 1
-            ? firstFlow.steps.map((step, index) => ({ id: `${firstFlow.flowId}:${index}`, label: step.label, status: status(step.done), ...spreadIfDefined('error', step.done ? undefined : step.problem) }))
+            ? firstFlow.steps.map((step, index): BuildPlanStep => {
+                const rowStatus = status(step.done)
+                return { id: `${firstFlow.flowId}:${index}`, label: step.label, status: rowStatus, ...spreadIfDefined('error', rowStatus === 'failed' ? step.problem : undefined) }
+            })
             : builtFlows.map(flowRow)
     return {
         ...plan,

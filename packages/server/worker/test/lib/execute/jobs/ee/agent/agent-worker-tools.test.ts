@@ -834,6 +834,21 @@ describe('agentWorkerTools', () => {
             expect(receipts[0].status).toBe('success')
         })
 
+        it('puts the resultTitle on the receipt as its title, and keeps the heading from title', async () => {
+            const { tools, receipts } = setup()
+            await tools.ap_send_email.execute(
+                { to: [SELF_EMAIL], subject: 'FYI', body: 'hi', title: 'Recap email', doneTitle: 'Sent a recap', resultTitle: ' Send the recap to me ' },
+                { ...callOptions, toolCallId: 'e-title' },
+            )
+            await tools.ap_send_email.execute(
+                { to: [SELF_EMAIL], subject: 'FYI', body: 'hi', resultTitle: '  ' },
+                { ...callOptions, toolCallId: 'e-blank' },
+            )
+
+            expect(receipts[0]).toMatchObject({ title: 'Send the recap to me', actionDisplayName: 'Sent a recap' })
+            expect(receipts[1]).not.toHaveProperty('title')
+        })
+
         it('requires confirmation for an external recipient and sends once approved', async () => {
             const { tools, previews, sendEmail, waitForApproval } = setup({ approved: true })
             await tools.ap_send_email.execute(
@@ -968,18 +983,42 @@ describe('buildPlanSync', () => {
         expect(next).toMatchObject({ phase: 'building', flowId: 'f1' })
     })
 
-    it('puts the setup problem of a broken step on its row, and only there', () => {
-        const flow = built({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [{ displayName: 'Classify urgency', state: 'ok' }, { displayName: 'Ping me on Slack', state: 'problem', problem: 'Choose a Slack connection for this step' }] } })
-        const next = buildPlanSync.withBuiltRows({ plan: PLAN, builtFlows: [flow], plannedRows: [] })
+    describe('the setup problem of a broken step', () => {
+        const withProblem = (problem: string | undefined) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [{ displayName: 'Classify urgency', state: 'ok' }, { displayName: 'Ping me on Slack', state: 'problem', ...(problem === undefined ? {} : { problem }) }] } })
+        const fixed = result({ flowId: 'f1', name: 'Email triage', steps: [['Classify urgency', 'ok'], ['Ping me on Slack', 'ok']] })
+        const planAt = async ({ phase }: { phase: 'building' | 'failed' }) => {
+            const plans: BuildPlanEvent[] = []
+            const { eventEmitter } = makeMockEventEmitter()
+            const { tools, onFlowToolResult } = agentWorkerTools.createBuildPlanTools({ eventEmitter: { ...eventEmitter, emitBuildPlan: (plan) => { plans.push(plan) } }, getProjectId: () => null })
+            await tools['ap_set_build_plan'].execute?.({ phase, flowName: PLAN.flowName, tagline: PLAN.tagline, iconName: PLAN.iconName, steps: PLAN.steps }, CALL)
+            return { plans, onFlowToolResult }
+        }
 
-        expect(next.steps.map((step) => step.error)).toEqual([undefined, 'Choose a Slack connection for this step'])
-    })
+        it('goes on its row, and only there, when the build failed', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
 
-    it('drops the problem text once the step is fixed on rebuild', () => {
-        const flow = built(result({ flowId: 'f1', name: 'Email triage', steps: [['Ping me on Slack', 'ok']] }))
-        const next = buildPlanSync.withBuiltRows({ plan: PLAN, builtFlows: [flow], plannedRows: [] })
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Choose a Slack connection for this step') })
 
-        expect(next.steps[0]).not.toHaveProperty('error')
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, 'Choose a Slack connection for this step'])
+        })
+
+        it('stays off the rows while the build is still going', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'building' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Choose a Slack connection for this step') })
+
+            expect(plans.at(-1)?.steps.map((step) => step.status)).toEqual(['done', 'in_progress'])
+            expect(plans.at(-1)?.steps.some((step) => 'error' in step)).toBe(false)
+        })
+
+        it('is gone once the same flow comes back fixed', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Choose a Slack connection for this step') })
+            onFlowToolResult({ toolName: 'ap_apply_flow_operations', result: fixed })
+
+            expect(plans.at(-1)?.steps.some((step) => 'error' in step)).toBe(false)
+        })
     })
 
     it('shows one row per flow for a solution of several flows', () => {

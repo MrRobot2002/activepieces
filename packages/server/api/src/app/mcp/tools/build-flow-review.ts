@@ -83,30 +83,47 @@ async function findProblems({ trigger, invalidReasons, labelProblems, platformId
     return all.filter((_, index) => keys.indexOf(keys[index]) === index)
 }
 
-function withoutStepPrefix({ stepName, message }: { stepName: string, message: string }): string {
-    const colon = message.indexOf(': ')
-    const head = colon === -1 ? '' : message.slice(0, colon).trim()
-    const prefixed = head === stepName || head.startsWith(`${stepName}.`)
-    return prefixed ? message.slice(colon + 2).trim() : message.trim()
-}
-
-function firstProblemText({ stepName, problems }: { stepName: string, problems: FlowProblem[] }): string | undefined {
-    const texts = problems.filter((problem) => problem.step === stepName).map((problem) => withoutStepPrefix({ stepName, message: problem.message }))
-    return texts.find((text) => text.length > 0)
-}
-
-function flowStepStates({ trigger, problemStepNames, problems = [], skippedDisplayNames = [] }: {
+async function stepSetupTexts({ trigger, problems, platformId, log }: {
     trigger: FlowTrigger
-    problemStepNames: Set<string>
-    problems?: FlowProblem[]
+    problems: FlowProblem[]
+    platformId: string
+    log: FastifyBaseLogger
+}): Promise<Map<string, string>> {
+    const texts = await Promise.all(flowStructureUtil.getAllSteps(trigger).map(async (step): Promise<[string, string] | undefined> => {
+        const problem = problems.find((candidate) => candidate.step === step.name && !isNil(candidate.kind))
+        if (isNil(problem) || (step.type !== FlowActionType.PIECE && step.type !== FlowTriggerType.PIECE)) {
+            return undefined
+        }
+        const piece = await findPiece({ pieceName: step.settings.pieceName, pieceVersion: step.settings.pieceVersion, platformId, log })
+        const componentName = step.type === FlowActionType.PIECE ? step.settings.actionName : step.settings.triggerName
+        const component = isNil(piece) || isNil(componentName) ? undefined : componentOf({ piece, componentName, componentType: step.type === FlowActionType.PIECE ? 'action' : 'trigger' })
+        const text = setupTextOf({ problem, pieceDisplayName: piece?.displayName, props: component?.props })
+        return isNil(text) ? undefined : [step.name, text]
+    }))
+    return new Map(texts.filter((entry): entry is [string, string] => !isNil(entry)))
+}
+
+function setupTextOf({ problem, pieceDisplayName, props }: { problem: FlowProblem, pieceDisplayName: string | undefined, props: PiecePropertyMap | undefined }): string | undefined {
+    if (problem.kind === 'missing_connection') {
+        return isNil(pieceDisplayName) || pieceDisplayName.trim().length === 0 ? undefined : `Choose a ${pieceDisplayName.trim()} connection for this step`
+    }
+    const fieldName = problem.kind === 'missing_field' && !isNil(problem.field) ? props?.[problem.field]?.displayName?.trim() : undefined
+    return isNil(fieldName) || fieldName.length === 0 ? undefined : `Fill in ${fieldName}`
+}
+
+function flowStepStates({ trigger, problems, setupTexts = new Map(), skippedDisplayNames = [] }: {
+    trigger: FlowTrigger
+    problems: FlowProblem[]
+    setupTexts?: Map<string, string>
     skippedDisplayNames?: string[]
 }): FlowStepState[] {
+    const problemStepNames = new Set(problems.map((problem) => problem.step))
     return [
         ...flowStructureUtil.getAllSteps(trigger).map((step): FlowStepState => {
             if (!problemStepNames.has(step.name)) {
                 return { displayName: step.displayName, state: 'ok' }
             }
-            return { displayName: step.displayName, state: 'problem', ...spreadIfDefined('problem', firstProblemText({ stepName: step.name, problems })) }
+            return { displayName: step.displayName, state: 'problem', ...spreadIfDefined('problem', setupTexts.get(step.name)) }
         }),
         ...skippedDisplayNames.map((displayName) => ({ displayName, state: 'skipped' as const })),
     ]
@@ -114,10 +131,9 @@ function flowStepStates({ trigger, problemStepNames, problems = [], skippedDispl
 
 function flowState(flow: PopulatedFlow): { flowId: string, flowName: string, flowSteps: FlowStepState[] } {
     const { trigger } = flow.version
-    const invalidStepNames = flowStructureUtil.getAllSteps(trigger).filter((step) => !step.valid).map((step) => step.name)
+    const invalidProblems = flowStructureUtil.getAllSteps(trigger).filter((step) => !step.valid).map((step) => ({ step: step.name, message: 'invalid configuration' }))
     const issueProblems = flowValidation.validateFlow({ trigger }).issues.filter((issue) => issue.severity !== 'info').map((issue) => ({ step: issue.stepName, message: issue.message }))
-    const flowIssueStepNames = issueProblems.map((problem) => problem.step)
-    return { flowId: flow.id, flowName: flow.version.displayName, flowSteps: flowStepStates({ trigger, problemStepNames: new Set([...invalidStepNames, ...flowIssueStepNames]), problems: issueProblems }) }
+    return { flowId: flow.id, flowName: flow.version.displayName, flowSteps: flowStepStates({ trigger, problems: [...invalidProblems, ...issueProblems] }) }
 }
 
 function labelNote(resolution: LabelResolution): string {
@@ -173,7 +189,7 @@ function pieceFieldProblems({ stepName, props, input }: { stepName: string, prop
         const options = staticOptionsOf(prop)
         if (prop.required && !provided && DROPDOWN_TYPES.has(prop.type)) {
             const hint = isNil(options) ? 'pass the option label or value' : `one of ${formatOptions(options)}`
-            return [{ step: stepName, field, message: `required (dropdown: ${hint})` }]
+            return [{ step: stepName, field, kind: 'missing_field', message: `required (dropdown: ${hint})` }]
         }
         if (!provided || isNil(options)) {
             return []
@@ -189,8 +205,12 @@ function reasonToProblem({ stepName, reason }: { stepName: string, reason: strin
         return { step: stepName, message: reason }
     }
     const field = match[1] === 'connection' ? 'auth' : match[1]
-    const message = match[2] === 'is missing' ? (field === 'auth' ? 'connection required' : 'required') : 'invalid value'
-    return { step: stepName, field, message }
+    if (match[2] !== 'is missing') {
+        return { step: stepName, field, message: 'invalid value' }
+    }
+    return field === 'auth'
+        ? { step: stepName, field, kind: 'missing_connection', message: 'connection required' }
+        : { step: stepName, field, kind: 'missing_field', message: 'required' }
 }
 
 async function findComponent({ pieceName, pieceVersion, componentName, componentType, platformId, log }: {
@@ -402,6 +422,8 @@ function shortPieceName(pieceName: string): string {
 export const buildFlowReview = {
     resolveDropdownLabels,
     flowStepStates,
+    stepSetupTexts,
+    reasonToProblem,
     flowState,
     labelNote,
     findProblems,
@@ -424,6 +446,7 @@ type PieceProperty = PiecePropertyMap[string]
 type DropdownOption = { label: string, value: unknown }
 
 type PieceComponents = {
+    displayName: string
     actions: Record<string, { props: PiecePropertyMap }>
     triggers: Record<string, { props: PiecePropertyMap }>
 }
@@ -444,5 +467,6 @@ export type FlowStepState = {
 export type FlowProblem = {
     step: string
     field?: string
+    kind?: 'missing_connection' | 'missing_field'
     message: string
 }

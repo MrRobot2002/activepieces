@@ -20,6 +20,13 @@ describe('agentReceiptTitle.of', () => {
         expect(title?.endsWith('…')).toBe(true)
     })
 
+    it('cuts between whole emoji, never through one', () => {
+        const title = agentReceiptTitle.of('😀'.repeat(100))
+
+        expect(Array.from(title ?? '')).toHaveLength(80)
+        expect(title).toBe(`${'😀'.repeat(79)}…`)
+    })
+
     it('keeps a title of exactly 80 characters whole', () => {
         expect(agentReceiptTitle.of('b'.repeat(80))).toBe('b'.repeat(80))
     })

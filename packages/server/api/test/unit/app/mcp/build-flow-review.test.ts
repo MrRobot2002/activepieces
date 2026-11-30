@@ -13,7 +13,7 @@ vi.mock('../../../../src/app/mcp/tools/mcp-utils', () => ({
 }))
 
 import { system } from '../../../../src/app/helper/system/system'
-import { buildFlowReview } from '../../../../src/app/mcp/tools/build-flow-review'
+import { buildFlowReview, FlowProblem, FlowStepState } from '../../../../src/app/mcp/tools/build-flow-review'
 
 const log = system.globalLogger()
 
@@ -104,39 +104,47 @@ describe('buildFlowReview.findProblems', () => {
 
 describe('buildFlowReview.flowStepStates', () => {
     const trigger = flowWithAction({ actionName: 'send_email', valid: false })
-    const states = (problems: { step: string, field?: string, message: string }[] | undefined): ReturnType<typeof buildFlowReview.flowStepStates> => buildFlowReview.flowStepStates({ trigger, problemStepNames: new Set(['step_1']), problems })
+    const problemRow = async (problems: FlowProblem[]): Promise<FlowStepState | undefined> => {
+        const setupTexts = await buildFlowReview.stepSetupTexts({ trigger, problems, platformId: 'platform', log })
+        return buildFlowReview.flowStepStates({ trigger, problems, setupTexts }).find((step) => step.state === 'problem')
+    }
 
-    it('gives a problem step its first problem as plain text', () => {
-        const result = states([{ step: 'step_1', field: 'auth', message: 'connection required' }, { step: 'step_1', message: 'second' }])
+    beforeEach(mockPieces)
 
-        expect(result.find((step) => step.state === 'problem')?.problem).toBe('connection required')
+    it('asks for a connection by the piece name when the connection is missing', async () => {
+        const row = await problemRow([buildFlowReview.reasonToProblem({ stepName: 'step_1', reason: 'connection is missing' })])
+
+        expect(row?.problem).toBe('Choose a Gmail connection for this step')
     })
 
-    it('leaves the text out when the step has no problem to show', () => {
-        const result = states(undefined)
+    it('asks to fill in the field by its display name when a required field is missing', async () => {
+        const row = await problemRow([buildFlowReview.reasonToProblem({ stepName: 'step_1', reason: 'to is missing' })])
 
-        expect(result.find((step) => step.state === 'problem')).not.toHaveProperty('problem')
+        expect(row?.problem).toBe('Fill in Recipient')
+    })
+
+    it('leaves the text out when the field has no display name', async () => {
+        const row = await problemRow([buildFlowReview.reasonToProblem({ stepName: 'step_1', reason: 'unknown_field is missing' })])
+
+        expect(row).not.toHaveProperty('problem')
     })
 
     it.each([
-        'step_1.auth: connection required',
-        'step_1: connection required',
-    ])('removes the step prefix from "%s"', (message) => {
-        const result = states([{ step: 'step_1', message }])
+        'Send email is invalid (use ap_update_step to fix).',
+        'to has an invalid value',
+        'required',
+    ])('never shows the tool message "%s"', async (message) => {
+        const row = await problemRow([{ step: 'step_1', field: 'to', message }])
 
-        expect(result.find((step) => step.state === 'problem')?.problem).toBe('connection required')
+        expect(row).toBeDefined()
+        expect(row).not.toHaveProperty('problem')
     })
 
-    it('keeps a colon that is part of the message', () => {
-        const result = states([{ step: 'step_1', message: 'Note: pick a sheet' }])
+    it('adds no text to a step that is fine', async () => {
+        const problems = [buildFlowReview.reasonToProblem({ stepName: 'other_step', reason: 'connection is missing' })]
+        const setupTexts = await buildFlowReview.stepSetupTexts({ trigger, problems, platformId: 'platform', log })
 
-        expect(result.find((step) => step.state === 'problem')?.problem).toBe('Note: pick a sheet')
-    })
-
-    it('adds no text to a step that is fine', () => {
-        const result = buildFlowReview.flowStepStates({ trigger, problemStepNames: new Set(), problems: [{ step: 'step_1', message: 'x' }] })
-
-        expect(result.every((step) => step.state === 'ok' && !('problem' in step))).toBe(true)
+        expect(buildFlowReview.flowStepStates({ trigger, problems, setupTexts }).every((step) => step.state === 'ok')).toBe(true)
     })
 })
 
@@ -156,7 +164,7 @@ function mockPieces(): void {
         if (name === MISSING_PIECE) {
             throw new Error('piece not found')
         }
-        return { actions: { send_email: { props: {} }, every_day: { props: { hour_of_the_day: { type: PropertyType.STATIC_DROPDOWN, displayName: 'Hour', required: true, options: { options: [{ label: '1 pm', value: 13 }, { label: '2 pm', value: 14 }] } } } } }, triggers: { catch_webhook: { props: {} } } }
+        return { displayName: 'Gmail', actions: { send_email: { props: { to: { type: PropertyType.SHORT_TEXT, displayName: 'Recipient', required: true } } }, every_day: { props: { hour_of_the_day: { type: PropertyType.STATIC_DROPDOWN, displayName: 'Hour', required: true, options: { options: [{ label: '1 pm', value: 13 }, { label: '2 pm', value: 14 }] } } } } }, triggers: { catch_webhook: { props: {} } } }
     })
 }
 

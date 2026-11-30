@@ -326,7 +326,7 @@ function buildStepParts({ content }: {
                         type: PersistedAgentPartType.ACTION_RECEIPT,
                         toolCallId: part.toolCallId ?? '',
                         actionDisplayName: title ?? toolName,
-                        ...spreadIfDefined('title', agentReceiptTitle.of(input['doneTitle'])),
+                        ...spreadIfDefined('title', agentReceiptTitle.of(input['resultTitle'])),
                         pieceName: typeof input['pieceName'] === 'string' ? input['pieceName'] : '',
                         ...spreadIfDefined('connectionLabel', connectionLabel),
                         status: isAppSuccess ? 'success' : 'failed',

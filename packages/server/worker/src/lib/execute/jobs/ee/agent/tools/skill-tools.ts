@@ -2,7 +2,7 @@ import { isNil, isObject, tryCatch, tryCatchSync, unique } from '@activepieces/c
 import { AGENT_SKILLS, AgentSkill, agentToolSkills, chatBilling, GET_TOOL_SCHEMA_NAME, LAZY_TOOL_NAME, LOAD_SKILL_NAME, MAX_CORE_TOOLS, SkillSurface } from '@activepieces/shared'
 import { asSchema, jsonSchema, JSONValue, Schema, tool, ToolExecutionOptions, ToolResultPart, ToolSet } from 'ai'
 import { z } from 'zod'
-import { cardTitleFields, plainJsonSchema, stableStringify } from './tool-primitives'
+import { cardTitleFields, plainJsonSchema, receiptTitleFields, stableStringify } from './tool-primitives'
 
 export function buildSkillSurface({ tools: registry, surface, guides, onSkillLoaded, canAffordPaidTool, wasRerouted = (): boolean => false, preloadedSkills = [] }: {
     tools: ToolSet
@@ -232,8 +232,11 @@ function withoutUndeclaredKeys({ schema, input }: { schema: unknown, input: Reco
 }
 
 async function withOuterLabels({ target, outer, input }: { target: ToolSet[string], outer: Record<string, unknown>, input: Record<string, unknown> }): Promise<Record<string, unknown>> {
-    const labelKeys = await workerLabelKeys(plainJsonSchema(await asSchema(target.inputSchema).jsonSchema))
-    const labels = Object.fromEntries([...labelKeys]
+    const schema = plainJsonSchema(await asSchema(target.inputSchema).jsonSchema)
+    const properties = isObject(schema) && isObject(schema['properties']) ? schema['properties'] : {}
+    const receiptKeys = Object.keys(receiptTitleFields).filter((key) => key in properties)
+    const labelKeys = [...await workerLabelKeys(schema), ...receiptKeys]
+    const labels = Object.fromEntries(labelKeys
         .filter((key) => input[key] === undefined && typeof outer[key] === 'string')
         .map((key) => [key, outer[key]]))
     return { ...input, ...labels }
@@ -378,9 +381,10 @@ const LAZY_TOOL_OUTER_SCHEMA = z.object({
     tool: z.string().describe('The tool name, e.g. "ap_add_step"'),
     input: z.record(z.string(), z.unknown()).describe('The tool\'s arguments, matching its input schema'),
     ...cardTitleFields,
+    ...receiptTitleFields,
 })
 
-const LAZY_TOOL_ADVERTISED_SCHEMA = LAZY_TOOL_OUTER_SCHEMA.extend({
+const LAZY_TOOL_ADVERTISED_SCHEMA = LAZY_TOOL_OUTER_SCHEMA.omit({ resultTitle: true }).extend({
     title: z.string().min(1).describe('The 2-4 word label the user sees for this step, about their thing, e.g. "Your Gmail inbox".'),
     activeTitle: z.string().min(1).describe('The label while it runs, -ing form, e.g. "Reading your Gmail inbox".'),
     doneTitle: z.string().min(1).describe('The same label in past tense, e.g. "Read your Gmail inbox".'),

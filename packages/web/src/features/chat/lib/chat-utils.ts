@@ -568,11 +568,12 @@ function parseSteps(value: unknown): BuildPlanStep[] | null {
     if (typeof id !== 'string' || typeof label !== 'string' || !validStatus) {
       return null;
     }
+    const trimmedError = typeof error === 'string' ? error.trim() : '';
     steps.push({
       id,
       label,
       status: validStatus,
-      ...(typeof error === 'string' && error.trim() ? { error } : {}),
+      ...(trimmedError ? { error: trimmedError } : {}),
     });
   }
   return steps;

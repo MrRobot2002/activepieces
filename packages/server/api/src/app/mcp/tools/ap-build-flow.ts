@@ -272,7 +272,7 @@ export const apBuildFlowTool = ({ mcp, userId }: McpToolContext, log: FastifyBas
                     displayName: flowName,
                     stepCount: allSteps.length,
                     validCount,
-                    flowSteps: buildFlowReview.flowStepStates({ trigger: currentFlow.version.trigger, problemStepNames: new Set(problems.map((problem) => problem.step)), problems, skippedDisplayNames: [...skippedDisplayNames] }),
+                    flowSteps: buildFlowReview.flowStepStates({ trigger: currentFlow.version.trigger, problems, setupTexts: await buildFlowReview.stepSetupTexts({ trigger: currentFlow.version.trigger, problems, platformId, log }), skippedDisplayNames: [...skippedDisplayNames] }),
                     invalidSteps,
                     skippedSteps,
                     unknownProps: unknownPropFindings,
