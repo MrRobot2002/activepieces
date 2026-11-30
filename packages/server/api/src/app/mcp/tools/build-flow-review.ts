@@ -1,7 +1,7 @@
 import { formulaEvaluator } from '@activepieces/core-formula'
 import { isNil, isObject, spreadIfDefined, tryCatch, tryCatchSync } from '@activepieces/core-utils'
 import { PiecePropertyMap, PropertyType } from '@activepieces/pieces-framework'
-import { FlowActionType, flowStructureUtil, FlowTrigger, FlowTriggerType, PopulatedFlow, PropertyExecutionType, PropertySettings, RouterActionSettingsWithValidation, Step } from '@activepieces/shared'
+import { agentReceiptTitle, FlowActionType, flowStructureUtil, FlowTrigger, FlowTriggerType, PopulatedFlow, PropertyExecutionType, PropertySettings, RouterActionSettingsWithValidation, Step } from '@activepieces/shared'
 import { FastifyBaseLogger } from 'fastify'
 import { pieceMetadataService } from '../../pieces/metadata/piece-metadata-service'
 import { flowValidation } from './flow-validation'
@@ -105,10 +105,10 @@ async function stepSetupTexts({ trigger, problems, platformId, log }: {
 
 function setupTextOf({ problem, pieceDisplayName, props }: { problem: FlowProblem, pieceDisplayName: string | undefined, props: PiecePropertyMap | undefined }): string | undefined {
     if (problem.kind === 'missing_connection') {
-        return isNil(pieceDisplayName) || pieceDisplayName.trim().length === 0 ? undefined : `Choose a ${pieceDisplayName.trim()} connection for this step`
+        return isNil(pieceDisplayName) || pieceDisplayName.trim().length === 0 ? undefined : agentReceiptTitle.of(`Choose a ${pieceDisplayName.trim()} connection for this step`)
     }
     const fieldName = problem.kind === 'missing_field' && !isNil(problem.field) ? props?.[problem.field]?.displayName?.trim() : undefined
-    return isNil(fieldName) || fieldName.length === 0 ? undefined : `Fill in ${fieldName}`
+    return isNil(fieldName) || fieldName.length === 0 ? undefined : agentReceiptTitle.of(`Fill in ${fieldName}`)
 }
 
 function flowStepStates({ trigger, problems, setupTexts = new Map(), skippedDisplayNames = [] }: {

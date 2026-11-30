@@ -1050,11 +1050,20 @@ describe('buildPlanSync', () => {
             const errors = () => plans.at(-1)?.steps.map((step) => step.error)
 
             onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Choose a Slack connection for this step') })
-            onFlowToolResult({ toolName: 'ap_update_step', result: withProblem(undefined) })
+            onFlowToolResult({ toolName: 'ap_add_step', result: withProblem(undefined) })
             expect(errors()).toEqual([undefined, 'Choose a Slack connection for this step'])
 
-            onFlowToolResult({ toolName: 'ap_update_step', result: fixed })
+            onFlowToolResult({ toolName: 'ap_add_step', result: fixed })
             expect(errors()).toEqual([undefined, undefined])
+        })
+
+        it('is dropped when a field edit leaves the step failed without text', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Fill in Channel') })
+            onFlowToolResult({ toolName: 'ap_update_step', result: withProblem(undefined) })
+
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, undefined])
         })
 
         it('is gone once the same flow comes back fixed', async () => {

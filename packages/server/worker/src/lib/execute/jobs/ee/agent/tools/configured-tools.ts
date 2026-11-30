@@ -1,5 +1,5 @@
 import { chunk, isObject, spreadIfDefined, tryCatch } from '@activepieces/core-utils'
-import { AgentKnowledgeBaseTool, AgentPieceTool, AgentPieceToolMetadata, agentToolClassification, agentReceiptTitle, apErrorOf, BatchItemResult, ExecutePieceToolResponse, KnowledgeBaseSourceType, ResolvedAgentFlowTool } from '@activepieces/shared'
+import { AgentKnowledgeBaseTool, AgentPieceTool, AgentPieceToolMetadata, agentReceiptTitle, agentToolClassification, apErrorOf, BatchItemResult, ExecutePieceToolResponse, KnowledgeBaseSourceType, ResolvedAgentFlowTool } from '@activepieces/shared'
 import { jsonSchema, JSONSchema7, tool, ToolSet } from 'ai'
 import { FastifyBaseLogger } from 'fastify'
 import { z } from 'zod'

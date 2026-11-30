@@ -192,7 +192,8 @@ export function createBuildPlanTools({ eventEmitter, getProjectId }: {
         const built = buildPlanSync.builtFlowOf({ result })
         const acceptable = toolName === 'ap_build_flow' || (!isNil(built) && (createdFlowIds.has(built.flowId) || builtFlows.has(built.flowId)))
         if (!isNil(built) && acceptable) {
-            builtFlows.set(built.flowId, keepProblems({ previous: builtFlows.get(built.flowId), built }))
+            const editsFields = toolName === 'ap_update_step' || toolName === 'ap_update_trigger'
+            builtFlows.set(built.flowId, editsFields ? built : keepProblems({ previous: builtFlows.get(built.flowId), built }))
             if (!isNil(currentPlan)) {
                 emit(buildPlanSync.withBuiltRows({ plan: currentPlan, builtFlows: [...builtFlows.values()], plannedRows }))
             }

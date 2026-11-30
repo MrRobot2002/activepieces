@@ -123,6 +123,13 @@ describe('buildFlowReview.flowStepStates', () => {
         expect(row?.problem).toBe('Fill in Recipient')
     })
 
+    it('keeps the text within 80 characters when the display name is long', async () => {
+        getOrThrow.mockResolvedValue({ displayName: 'Gmail', actions: { send_email: { props: { to: { type: PropertyType.SHORT_TEXT, displayName: 'R'.repeat(200), required: true } } } }, triggers: {} })
+        const row = await problemRow([buildFlowReview.reasonToProblem({ stepName: 'step_1', reason: 'to is missing' })])
+
+        expect(Array.from(row?.problem ?? '').length).toBeLessThanOrEqual(80)
+    })
+
     it('leaves the text out when the field has no display name', async () => {
         const row = await problemRow([buildFlowReview.reasonToProblem({ stepName: 'step_1', reason: 'unknown_field is missing' })])
 
