@@ -192,7 +192,7 @@ export function createBuildPlanTools({ eventEmitter, getProjectId }: {
         const built = buildPlanSync.builtFlowOf({ result })
         const acceptable = toolName === 'ap_build_flow' || (!isNil(built) && (createdFlowIds.has(built.flowId) || builtFlows.has(built.flowId)))
         if (!isNil(built) && acceptable) {
-            builtFlows.set(built.flowId, built)
+            builtFlows.set(built.flowId, keepProblems({ previous: builtFlows.get(built.flowId), built }))
             if (!isNil(currentPlan)) {
                 emit(buildPlanSync.withBuiltRows({ plan: currentPlan, builtFlows: [...builtFlows.values()], plannedRows }))
             }
@@ -297,6 +297,19 @@ function builtFlowOf({ result }: { result: unknown }): BuiltFlow | null {
     }
 }
 
+function keepProblems({ previous, built }: { previous: BuiltFlow | undefined, built: BuiltFlow }): BuiltFlow {
+    if (isNil(previous)) {
+        return built
+    }
+    return {
+        ...built,
+        steps: built.steps.map((step) => {
+            const earlier = previous.steps.find((candidate) => candidate.label === step.label)
+            return step.done || !isNil(step.problem) || isNil(earlier?.problem) ? step : { ...step, problem: earlier.problem }
+        }),
+    }
+}
+
 function withBuiltRows({ plan, builtFlows, plannedRows }: { plan: BuildPlanEvent, builtFlows: BuiltFlow[], plannedRows: PlannedRow[] }): BuildPlanEvent {
     const [firstFlow] = builtFlows
     if (isNil(firstFlow)) {
@@ -314,7 +327,10 @@ function withBuiltRows({ plan, builtFlows, plannedRows }: { plan: BuildPlanEvent
         ? plannedFlowRows({ plannedRows, builtFlows, flowRow, finished })
         : builtFlows.length === 1
             ? firstFlow.steps.map((step, index): BuildPlanStep => {
-                const rowStatus = status(step.done)
+                const stoppedAt = firstFlow.steps.some((candidate) => !candidate.done && !isNil(candidate.problem))
+                    ? (candidate: BuiltStep) => !candidate.done && !isNil(candidate.problem)
+                    : (candidate: BuiltStep) => candidate === firstFlow.steps.find((unfinished) => !unfinished.done)
+                const rowStatus: BuildPlanStep['status'] = plan.phase === 'failed' && !finished && !step.done && !stoppedAt(step) ? 'pending' : status(step.done)
                 return { id: `${firstFlow.flowId}:${index}`, label: step.label, status: rowStatus, ...spreadIfDefined('error', rowStatus === 'failed' ? step.problem : undefined) }
             })
             : builtFlows.map(flowRow)
@@ -373,6 +389,7 @@ const AGENT_CHANGE_LABELS: Record<string, string> = {
 export const buildPlanSync = {
     builtFlowOf,
     flowIdOf,
+    keepProblems,
     withBuiltRows,
 }
 
@@ -380,8 +397,10 @@ type BuildPlanStep = BuildPlanEvent['steps'][number]
 
 type PlannedRow = BuildPlanStep & { flowName?: string }
 
+type BuiltStep = { label: string, done: boolean, problem?: string }
+
 type BuiltFlow = {
     flowId: string
     name: string
-    steps: { label: string, done: boolean, problem?: string }[]
+    steps: BuiltStep[]
 }
