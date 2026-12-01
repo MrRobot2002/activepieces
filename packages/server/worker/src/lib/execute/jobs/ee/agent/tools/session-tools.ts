@@ -172,7 +172,7 @@ export function createThinkingTools(): ToolSet {
 export function createBuildPlanTools({ eventEmitter, getProjectId }: {
     eventEmitter: AgentEventEmitter
     getProjectId: () => string | null
-}): { tools: ToolSet, onFlowToolResult: (params: { toolName: string, result: unknown }) => string | undefined } {
+}): { tools: ToolSet, onFlowToolResult: (params: { toolName: string, input?: unknown, result: unknown }) => string | undefined } {
     const buildId = apId()
     let currentPlan: BuildPlanEvent | null = null
     let plannedRows: PlannedRow[] = []
@@ -182,7 +182,7 @@ export function createBuildPlanTools({ eventEmitter, getProjectId }: {
         currentPlan = event
         eventEmitter.emitBuildPlan(event)
     }
-    const onFlowToolResult = ({ toolName, result }: { toolName: string, result: unknown }): string | undefined => {
+    const onFlowToolResult = ({ toolName, input, result }: { toolName: string, input?: unknown, result: unknown }): string | undefined => {
         if (toolName === 'ap_create_flow') {
             const createdId = buildPlanSync.flowIdOf({ result })
             if (!isNil(createdId)) {
@@ -192,8 +192,10 @@ export function createBuildPlanTools({ eventEmitter, getProjectId }: {
         const built = buildPlanSync.builtFlowOf({ result })
         const acceptable = toolName === 'ap_build_flow' || (!isNil(built) && (createdFlowIds.has(built.flowId) || builtFlows.has(built.flowId)))
         if (!isNil(built) && acceptable) {
-            const editsFields = toolName === 'ap_update_step' || toolName === 'ap_update_trigger'
-            builtFlows.set(built.flowId, editsFields ? built : keepProblems({ previous: builtFlows.get(built.flowId), built }))
+            const editedStepName = toolName === 'ap_update_trigger'
+                ? built.steps[0]?.name
+                : toolName === 'ap_update_step' && isObject(input) && typeof input['stepName'] === 'string' ? input['stepName'] : undefined
+            builtFlows.set(built.flowId, TOOLS_WITHOUT_SETUP_TEXT.has(toolName) ? keepProblems({ previous: builtFlows.get(built.flowId), built, editedStepName }) : built)
             if (!isNil(currentPlan)) {
                 emit(buildPlanSync.withBuiltRows({ plan: currentPlan, builtFlows: [...builtFlows.values()], plannedRows }))
             }
@@ -293,26 +295,20 @@ function builtFlowOf({ result }: { result: unknown }): BuiltFlow | null {
         flowId: structured['flowId'],
         name: [structured['flowName'], structured['displayName']].find((name): name is string => typeof name === 'string') ?? 'Automation',
         steps: structured['flowSteps'].flatMap((step) => isObject(step) && typeof step['displayName'] === 'string'
-            ? [{ label: readableLabel(step['displayName']), done: step['state'] === 'ok', ...spreadIfDefined('problem', nonBlank(step['problem'])) }]
+            ? [{ label: readableLabel(step['displayName']), done: step['state'] === 'ok', ...spreadIfDefined('name', nonBlank(step['name'])), ...spreadIfDefined('problem', nonBlank(step['problem'])) }]
             : []),
     }
 }
 
-function keepProblems({ previous, built }: { previous: BuiltFlow | undefined, built: BuiltFlow }): BuiltFlow {
+function keepProblems({ previous, built, editedStepName }: { previous: BuiltFlow | undefined, built: BuiltFlow, editedStepName?: string }): BuiltFlow {
     if (isNil(previous)) {
         return built
     }
-    if (built.steps.some((step) => !isNil(step.problem))) {
-        return built
-    }
-    const seen = new Map<string, number>()
     return {
         ...built,
         steps: built.steps.map((step) => {
-            const occurrence = seen.get(step.label) ?? 0
-            seen.set(step.label, occurrence + 1)
-            const earlier = previous.steps.filter((candidate) => candidate.label === step.label)[occurrence]
-            return step.done || isNil(earlier?.problem) ? step : { ...step, problem: earlier.problem }
+            const earlier = isNil(step.name) || step.name === editedStepName ? undefined : previous.steps.find((candidate) => candidate.name === step.name)
+            return step.done || !isNil(step.problem) || isNil(earlier?.problem) ? step : { ...step, problem: earlier.problem }
         }),
     }
 }
@@ -334,10 +330,8 @@ function withBuiltRows({ plan, builtFlows, plannedRows }: { plan: BuildPlanEvent
         ? plannedFlowRows({ plannedRows, builtFlows, flowRow, finished })
         : builtFlows.length === 1
             ? firstFlow.steps.map((step, index): BuildPlanStep => {
-                const stoppedAt = firstFlow.steps.some((candidate) => !candidate.done && !isNil(candidate.problem))
-                    ? (candidate: BuiltStep) => !candidate.done && !isNil(candidate.problem)
-                    : (candidate: BuiltStep) => candidate === firstFlow.steps.find((unfinished) => !unfinished.done)
-                const rowStatus: BuildPlanStep['status'] = plan.phase === 'failed' && !finished && !step.done && !stoppedAt(step) ? 'pending' : status(step.done)
+                const stoppedAt = firstFlow.steps.find((candidate) => !candidate.done)
+                const rowStatus: BuildPlanStep['status'] = plan.phase === 'failed' && !finished && !step.done && step !== stoppedAt ? 'pending' : status(step.done)
                 return { id: `${firstFlow.flowId}:${index}`, label: step.label, status: rowStatus, ...spreadIfDefined('error', rowStatus === 'failed' ? step.problem : undefined) }
             })
             : builtFlows.map(flowRow)
@@ -386,6 +380,8 @@ function readableLabel(name: string): string {
 const FIRST_CARD_FIELDS_NOTE = 'No build card is showing yet, so this first call needs flowName, tagline, iconName and steps. Send them all once; later calls only need what changed.'
 const MISSING_CARD_NOTE = 'No build card is showing. Call ap_set_build_plan now with phase "building", a short flowName, tagline and iconName; its rows fill in from what you build.'
 
+const TOOLS_WITHOUT_SETUP_TEXT = new Set(['ap_add_step', 'ap_delete_step', 'ap_update_step', 'ap_update_trigger'])
+
 const AGENT_CHANGE_LABELS: Record<string, string> = {
     ap_add_agent_tool: 'Add tools to a saved agent',
     ap_remove_agent_tool: 'Remove tools from a saved agent',
@@ -404,7 +400,7 @@ type BuildPlanStep = BuildPlanEvent['steps'][number]
 
 type PlannedRow = BuildPlanStep & { flowName?: string }
 
-type BuiltStep = { label: string, done: boolean, problem?: string }
+type BuiltStep = { name?: string, label: string, done: boolean, problem?: string }
 
 type BuiltFlow = {
     flowId: string

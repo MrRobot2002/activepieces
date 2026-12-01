@@ -121,9 +121,9 @@ function flowStepStates({ trigger, problems, setupTexts = new Map(), skippedDisp
     return [
         ...flowStructureUtil.getAllSteps(trigger).map((step): FlowStepState => {
             if (!problemStepNames.has(step.name)) {
-                return { displayName: step.displayName, state: 'ok' }
+                return { name: step.name, displayName: step.displayName, state: 'ok' }
             }
-            return { displayName: step.displayName, state: 'problem', ...spreadIfDefined('problem', setupTexts.get(step.name)) }
+            return { name: step.name, displayName: step.displayName, state: 'problem', ...spreadIfDefined('problem', setupTexts.get(step.name)) }
         }),
         ...skippedDisplayNames.map((displayName) => ({ displayName, state: 'skipped' as const })),
     ]
@@ -459,6 +459,7 @@ type LabelResolution = {
 }
 
 export type FlowStepState = {
+    name?: string
     displayName: string
     state: 'ok' | 'problem' | 'skipped'
     problem?: string

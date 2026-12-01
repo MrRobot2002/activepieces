@@ -200,16 +200,16 @@ describe('buildStepParts — receipt title', () => {
     const action = { pieceName: '@activepieces/piece-google-sheets', actionName: 'insert_row' }
 
     it('saves the resultTitle of a direct call as the receipt title, and leaves doneTitle out of it', () => {
-        const receipt = run({ toolName: 'ap_execute_action', input: { ...action, doneTitle: 'Added a row', resultTitle: '  Add 6 leads to the Leads sheet ' } })
+        const receipt = run({ toolName: 'ap_execute_action', input: { ...action, doneTitle: 'Added a row', resultTitle: '  Added 6 leads to the Leads sheet ' } })
 
-        expect(receipt).toMatchObject({ title: 'Add 6 leads to the Leads sheet' })
+        expect(receipt).toMatchObject({ title: 'Added 6 leads to the Leads sheet' })
     })
 
     it('saves the resultTitle of a lazy call, set inside input or on the call', () => {
-        const inside = run({ toolName: 'ap_lazy_tool', input: { tool: 'ap_execute_action', input: { ...action, resultTitle: 'Add 6 leads' } } })
-        const outside = run({ toolName: 'ap_lazy_tool', input: { tool: 'ap_execute_action', resultTitle: 'Add 7 leads', input: action } })
+        const inside = run({ toolName: 'ap_lazy_tool', input: { tool: 'ap_execute_action', input: { ...action, resultTitle: 'Added 6 leads' } } })
+        const outside = run({ toolName: 'ap_lazy_tool', input: { tool: 'ap_execute_action', resultTitle: 'Added 7 leads', input: action } })
 
-        expect([inside?.['title'], outside?.['title']]).toEqual(['Add 6 leads', 'Add 7 leads'])
+        expect([inside?.['title'], outside?.['title']]).toEqual(['Added 6 leads', 'Added 7 leads'])
     })
 
     it.each([

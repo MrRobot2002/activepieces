@@ -358,16 +358,15 @@ describe('agentWorkerTools', () => {
                 pieceName: 'slack',
                 actionName: 'send_message',
                 input: { channel: 'C01', text: 'Hi' },
-                doneTitle: 'Added a row',
                 resultTitle,
             }, { toolCallId: 'rt1', messages: [], abortSignal: undefined as unknown as AbortSignal })
             return receipts
         }
 
         it('saves the trimmed resultTitle as the receipt title', async () => {
-            const receipts = await run(' Add 6 leads ')
+            const receipts = await run(' Added 6 leads ')
 
-            expect(receipts[0].title).toBe('Add 6 leads')
+            expect(receipts[0].title).toBe('Added 6 leads')
         })
 
         it('leaves the title out when the resultTitle is blank', async () => {
@@ -871,7 +870,7 @@ describe('agentWorkerTools', () => {
         it('puts the resultTitle on the receipt as its title, and keeps the heading from title', async () => {
             const { tools, receipts } = setup()
             await tools.ap_send_email.execute(
-                { to: [SELF_EMAIL], subject: 'FYI', body: 'hi', title: 'Recap email', doneTitle: 'Sent a recap', resultTitle: ' Send the recap to me ' },
+                { to: [SELF_EMAIL], subject: 'FYI', body: 'hi', title: 'Recap email', doneTitle: 'Sent a recap', resultTitle: ' Sent the recap to me ' },
                 { ...callOptions, toolCallId: 'e-title' },
             )
             await tools.ap_send_email.execute(
@@ -879,7 +878,7 @@ describe('agentWorkerTools', () => {
                 { ...callOptions, toolCallId: 'e-blank' },
             )
 
-            expect(receipts[0]).toMatchObject({ title: 'Send the recap to me', actionDisplayName: 'Sent a recap' })
+            expect(receipts[0]).toMatchObject({ title: 'Sent the recap to me', actionDisplayName: 'Sent a recap' })
             expect(receipts[1]).not.toHaveProperty('title')
         })
 
@@ -1018,7 +1017,8 @@ describe('buildPlanSync', () => {
     })
 
     describe('the setup problem of a broken step', () => {
-        const withProblem = (problem: string | undefined) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [{ displayName: 'Classify urgency', state: 'ok' }, { displayName: 'Ping me on Slack', state: 'problem', ...(problem === undefined ? {} : { problem }) }] } })
+        const withProblem = (problem: string | undefined) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [{ name: 'step_1', displayName: 'Classify urgency', state: 'ok' }, { name: 'step_2', displayName: 'Ping me on Slack', state: 'problem', ...(problem === undefined ? {} : { problem }) }] } })
+        const twinsOf = (steps: { name: string, problem?: string }[]) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: steps.map(({ name, problem }) => ({ name, displayName: 'Classify urgency', state: 'problem', ...(problem === undefined ? {} : { problem }) })) } })
         const fixed = result({ flowId: 'f1', name: 'Email triage', steps: [['Classify urgency', 'ok'], ['Ping me on Slack', 'ok']] })
         const planAt = async ({ phase }: { phase: 'building' | 'failed' }) => {
             const plans: BuildPlanEvent[] = []
@@ -1057,14 +1057,33 @@ describe('buildPlanSync', () => {
             expect(errors()).toEqual([undefined, undefined])
         })
 
-        it('stays with its own step when two steps share a name', async () => {
+        it('stays with its own step when two steps share a label, even after the other one is deleted', async () => {
             const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
-            const twins = (problems: (string | undefined)[]) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: problems.map((problem) => ({ displayName: 'Classify urgency', state: 'problem', ...(problem === undefined ? {} : { problem }) })) } })
 
-            onFlowToolResult({ toolName: 'ap_build_flow', result: twins(['Fill in Subject', undefined]) })
-            onFlowToolResult({ toolName: 'ap_add_step', result: twins([undefined, undefined]) })
-
+            onFlowToolResult({ toolName: 'ap_build_flow', result: twinsOf([{ name: 'step_1', problem: 'Fill in Subject' }, { name: 'step_2' }]) })
+            onFlowToolResult({ toolName: 'ap_add_step', result: twinsOf([{ name: 'step_1' }, { name: 'step_2' }]) })
             expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual(['Fill in Subject', undefined])
+
+            onFlowToolResult({ toolName: 'ap_delete_step', result: twinsOf([{ name: 'step_2' }]) })
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined])
+        })
+
+        it('is not kept after ap_apply_flow_operations, which sends its own text', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Choose a Slack connection for this step') })
+            onFlowToolResult({ toolName: 'ap_apply_flow_operations', result: withProblem(undefined) })
+
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, undefined])
+        })
+
+        it('is dropped only for the step a field edit touched', async () => {
+            const previous = built(twinsOf([{ name: 'step_1', problem: 'Fill in Subject' }, { name: 'step_2', problem: 'Fill in Body' }]))
+            const next = built(twinsOf([{ name: 'step_1' }, { name: 'step_2' }]))
+
+            const kept = buildPlanSync.keepProblems({ previous, built: next, editedStepName: 'step_1' })
+
+            expect(kept.steps.map((step) => step.problem)).toEqual([undefined, 'Fill in Body'])
         })
 
         it('is not carried over when the new result reports a problem of its own', async () => {
@@ -1080,7 +1099,7 @@ describe('buildPlanSync', () => {
             const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
 
             onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Fill in Channel') })
-            onFlowToolResult({ toolName: 'ap_update_step', result: withProblem(undefined) })
+            onFlowToolResult({ toolName: 'ap_update_step', input: { stepName: 'step_2' }, result: withProblem(undefined) })
 
             expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, undefined])
         })
@@ -1105,6 +1124,17 @@ describe('buildPlanSync', () => {
 
         expect(rows(next)).toEqual(['Step one=done', 'Step two=failed', 'Step three=pending'])
         expect(next.steps.map((step) => step.error)).toEqual([undefined, 'Choose a Gmail connection for this step', undefined])
+    })
+
+    it('stops at the first unfinished step of a failed build, with or without text', () => {
+        const flow = built({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: [
+            { displayName: 'Step one', state: 'ok' },
+            { displayName: 'Step two', state: 'problem' },
+            { displayName: 'Step three', state: 'problem', problem: 'Fill in Subject' },
+        ] } })
+        const next = buildPlanSync.withBuiltRows({ plan: { ...PLAN, phase: 'failed' }, builtFlows: [flow], plannedRows: [] })
+
+        expect(rows(next)).toEqual(['Step one=done', 'Step two=failed', 'Step three=pending'])
     })
 
     it('shows one row per flow for a solution of several flows', () => {

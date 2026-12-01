@@ -22,7 +22,7 @@ export const cardTitleFields = {
     doneTitle: z.string().optional().describe('Same label, past tense.'),
 }
 export const receiptTitleFields = {
-    resultTitle: z.string().optional().describe('Short summary of what this call does, in the user\'s words, e.g. "Add 6 leads to the Leads sheet".'),
+    resultTitle: z.string().optional().describe('Short summary of what this call did, past tense, in the user\'s words, e.g. "Added 6 leads to the Leads sheet".'),
 }
 export const richOptionSchema = z.object({
     label: z.string().describe('The choice label'),
