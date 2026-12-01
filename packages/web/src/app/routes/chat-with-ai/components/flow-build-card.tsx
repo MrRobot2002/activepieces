@@ -1,6 +1,7 @@
 import {
   BuildPlanEvent,
   BuildPlanStep,
+  FlowStatus,
   flowStructureUtil,
   PopulatedFlow,
 } from '@activepieces/shared';
@@ -9,7 +10,7 @@ import { ChevronDown, Workflow } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ReactNode, useMemo, useState } from 'react';
 
-import { LogoPlate } from '@/components/custom/logo-plate';
+import { ImageWithFallback } from '@/components/custom/image-with-fallback';
 import { TextWithTooltip } from '@/components/custom/text-with-tooltip';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,6 +36,8 @@ import { statusColors } from '@/lib/status-colors';
 import { ChatStatus, chatStatusUtils } from '@/lib/statuses';
 import { cn } from '@/lib/utils';
 
+import { buildMeta } from '../lib/build-meta';
+import { buildStartedAt } from '../lib/build-started-at';
 import { lockUntilDropped } from '../lib/lock-until-dropped';
 import { getLastThinkingSegment, MessageBlock } from '../lib/message-blocks';
 
@@ -48,6 +51,7 @@ import { Elapsed } from './subagent-primitives';
 import { useChatCardFlow } from './use-chat-card-flow';
 
 const MAX_LOGOS = 4;
+const NARROW_LOGOS = 2;
 
 export function FlowBuildCard({
   buildId,
@@ -57,6 +61,7 @@ export function FlowBuildCard({
   activityBlocks,
   isStreaming = false,
   replyCount,
+  chatBusy = false,
   chatFailed = false,
 }: {
   buildId: string;
@@ -66,6 +71,7 @@ export function FlowBuildCard({
   activityBlocks?: MessageBlock[];
   isStreaming?: boolean;
   replyCount?: number;
+  chatBusy?: boolean;
   chatFailed?: boolean;
 }) {
   const build = useChatStoreContext((s) =>
@@ -77,7 +83,13 @@ export function FlowBuildCard({
     (!build || build.phase === 'detecting' || build.phase === 'testing');
   const live = isLivePhase ? liveSourceOf(activityBlocks ?? []) : null;
   const line = live ? (
-    <BuildLiveLine live={live} since={build?.updatedAt} />
+    <BuildLiveLine
+      live={live}
+      startedAt={buildStartedAt({
+        buildId,
+        phase: build?.phase ?? 'detecting',
+      })}
+    />
   ) : build ? null : (
     activity
   );
@@ -102,6 +114,7 @@ export function FlowBuildCard({
         onSendPrompt={onSendPrompt}
         streaming={isStreaming}
         replyCount={replyCount ?? 0}
+        chatBusy={chatBusy}
         chatFailed={chatFailed}
       />
       {line && <div className="min-w-0">{line}</div>}
@@ -121,14 +134,11 @@ function liveSourceOf(blocks: MessageBlock[]): LiveSource | null {
 
 function BuildLiveLine({
   live,
-  since,
+  startedAt,
 }: {
   live: LiveSource;
-  since: string | undefined;
+  startedAt: string;
 }) {
-  const [mountedAt] = useState(() => new Date().toISOString());
-  const startedAt =
-    since && !Number.isNaN(Date.parse(since)) ? since : mountedAt;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -160,31 +170,34 @@ function BuildCard({
   onSendPrompt,
   streaming,
   replyCount,
+  chatBusy,
   chatFailed,
 }: {
   build: BuildPlanEvent;
   onSendPrompt?: (text: string) => void | Promise<boolean>;
   streaming: boolean;
   replyCount: number;
+  chatBusy: boolean;
   chatFailed: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [turnedOnAtReply, setTurnedOnAtReply] = useState<number | null>(null);
-  const turnOnSent = turnedOnAtReply !== null && replyCount > turnedOnAtReply;
   const turnOnPending =
     turnedOnAtReply !== null && replyCount <= turnedOnAtReply && !chatFailed;
 
   const isDone = build.phase === 'done';
   const isFailed = build.phase === 'failed';
+  const interrupted = !streaming && !isDone && !isFailed;
   const isOpen = userOpen ?? !isDone;
   const projectId = build.projectId ?? authenticationSession.getProjectId();
   const flowId = isDone || isFailed ? build.flowId : undefined;
   const { data: flowData, isError } = useChatCardFlow({ flowId });
   const flowLoading = !!flowId && !flowData && !isError;
-  const canOpenInBuilder =
-    !!flowId && !!projectId && !flowData?.isGone && (isDone || isFailed);
-  const canTurnOn = isDone && canOpenInBuilder && !turnOnSent;
+  const flowGone = !!flowData?.isGone;
+  const flowEnabled = flowData?.flow?.status === FlowStatus.ENABLED;
+  const canOpenInBuilder = !!flowId && !!projectId && (isDone || isFailed);
+  const canTurnOn = isDone && !!flowId && !!projectId && !flowEnabled;
 
   const actions = (
     <>
@@ -193,14 +206,14 @@ function BuildCard({
           projectId={projectId}
           flowId={flowId}
           primary={false}
-          disabled={flowLoading}
+          disabled={flowLoading || flowGone}
         />
       )}
       {canTurnOn && (
         <Button
           size="sm"
           className="px-3.5 font-medium"
-          disabled={!onSendPrompt || flowLoading || turnOnPending}
+          disabled={!onSendPrompt || chatBusy || turnOnPending || flowGone}
           onClick={() => {
             if (!onSendPrompt) return;
             void lockUntilDropped({
@@ -239,13 +252,7 @@ function BuildCard({
           <StatusCardHeader
             tile={<StatusCardTile kind="bits" icon={Workflow} />}
             title={build.tagline ?? build.flowName ?? t('New flow')}
-            meta={buildMeta({
-              build,
-              realStepCount: flowData?.flow
-                ? flowStructureUtil.getAllSteps(flowData.flow.version.trigger)
-                    .length
-                : null,
-            })}
+            meta={buildMeta({ build, interrupted })}
             trailing={
               isDone ? (
                 <>
@@ -259,7 +266,7 @@ function BuildCard({
                     <button
                       type="button"
                       aria-label={t('Steps')}
-                      className="flex size-6 shrink-0 items-center justify-center rounded-md text-gray-9 outline-none transition-colors duration-(--dur-micro) ease-[ease] hover:bg-gray-3 hover:text-gray-12 focus-visible:ring-1 focus-visible:ring-gray-8"
+                      className="relative flex size-6 shrink-0 items-center justify-center rounded-md text-gray-9 outline-none after:absolute after:-inset-1 after:content-[''] transition-colors duration-(--dur-micro) ease-[ease] hover:bg-gray-3 hover:text-gray-12 focus-visible:ring-1 focus-visible:ring-gray-8"
                     >
                       <ChevronDown
                         aria-hidden
@@ -271,6 +278,10 @@ function BuildCard({
                     </button>
                   </CollapsibleTrigger>
                 </>
+              ) : interrupted ? (
+                <ChatStatusText status={ChatStatus.INTERRUPTED}>
+                  {t('Stopped')}
+                </ChatStatusText>
               ) : (
                 <ChatStatusText
                   status={isFailed ? ChatStatus.FAILED : ChatStatus.WORKING}
@@ -290,17 +301,18 @@ function BuildCard({
                   key={step.id}
                   step={step}
                   animateIn={streaming}
+                  interrupted={interrupted}
                   reducedMotion={!!reducedMotion}
                 />
               ))}
             </ul>
             {isFailed && canOpenInBuilder && flowId && (
-              <div className="flex justify-end pt-4">
+              <div className="flex justify-end pt-1">
                 <OpenInBuilderButton
                   projectId={projectId}
                   flowId={flowId}
                   primary
-                  disabled={flowLoading}
+                  disabled={flowLoading || flowGone}
                 />
               </div>
             )}
@@ -309,45 +321,6 @@ function BuildCard({
       </StatusCard>
     </motion.div>
   );
-}
-
-function buildMeta({
-  build,
-  realStepCount,
-}: {
-  build: BuildPlanEvent;
-  realStepCount: number | null;
-}): string {
-  const total = build.steps.length;
-  switch (build.phase) {
-    case 'testing':
-      return t('New flow · testing');
-    case 'done':
-      if (total === 0) return t('New flow');
-      if (realStepCount !== null && realStepCount < total) {
-        return t('New flows · {count} flows', { count: total });
-      }
-      return t('New flow · {count, plural, =1 {1 step} other {# steps}}', {
-        count: total,
-      });
-    case 'failed': {
-      const failedIndex = build.steps.findIndex((s) => s.status === 'failed');
-      return failedIndex === -1
-        ? t('New flow · stopped')
-        : t('New flow · stopped at step {current} of {total}', {
-            current: failedIndex + 1,
-            total,
-          });
-    }
-    default: {
-      if (total === 0) return t('New flow');
-      const activeIndex = build.steps.findIndex((s) => s.status !== 'done');
-      return t('New flow · step {current} of {total}', {
-        current: activeIndex === -1 ? total : activeIndex + 1,
-        total,
-      });
-    }
-  }
 }
 
 function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
@@ -367,7 +340,9 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
   });
 
   if (summaries.length === 0) return null;
-  const extra = summaries.length - MAX_LOGOS;
+  const shown = summaries.slice(0, MAX_LOGOS);
+  const extraWide = summaries.length - MAX_LOGOS;
+  const extraNarrow = summaries.length - NARROW_LOGOS;
 
   return (
     <motion.div
@@ -376,23 +351,35 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
       animate={{ opacity: 1 }}
       transition={{ duration: MOTION.base, ease: MOTION.easeOut }}
     >
-      {summaries.slice(0, MAX_LOGOS).map((piece) => (
+      {shown.map((piece, index) => (
         <Tooltip key={piece.name}>
           <TooltipTrigger asChild>
-            <span className="flex shrink-0">
-              <LogoPlate
+            <span
+              className={cn(
+                'size-4 shrink-0',
+                index >= NARROW_LOGOS && 'hidden @chat-md/chat:block',
+              )}
+            >
+              <ImageWithFallback
                 src={piece.logoUrl}
                 alt={piece.displayName}
-                size="xxs"
-                className="bg-transparent"
-                innerClassName="p-0"
+                bare
               />
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom">{piece.displayName}</TooltipContent>
         </Tooltip>
       ))}
-      {extra > 0 && <span className="text-xs text-gray-11">+{extra}</span>}
+      {extraNarrow > 0 && (
+        <span className="text-xs text-gray-11 @chat-md/chat:hidden">
+          +{extraNarrow}
+        </span>
+      )}
+      {extraWide > 0 && (
+        <span className="hidden text-xs text-gray-11 @chat-md/chat:inline">
+          +{extraWide}
+        </span>
+      )}
     </motion.div>
   );
 }
@@ -458,10 +445,12 @@ function stepStatusWord(status: BuildPlanStep['status']): string {
 function BuildStepRow({
   step,
   animateIn,
+  interrupted,
   reducedMotion,
 }: {
   step: BuildPlanStep;
   animateIn: boolean;
+  interrupted: boolean;
   reducedMotion: boolean;
 }) {
   return (
@@ -471,7 +460,11 @@ function BuildStepRow({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: MOTION.base, ease: MOTION.easeOut }}
     >
-      <BuildStepIcon status={step.status} />
+      <BuildStepIcon
+        status={
+          interrupted && step.status === 'in_progress' ? 'pending' : step.status
+        }
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="sr-only">{stepStatusWord(step.status)}</span>
         <TextWithTooltip tooltipMessage={step.label}>

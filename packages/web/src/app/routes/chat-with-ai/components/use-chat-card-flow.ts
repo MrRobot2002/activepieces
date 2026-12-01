@@ -18,7 +18,6 @@ export function useChatCardFlow({ flowId }: { flowId: string | undefined }) {
           }
         }
       : skipToken,
-    staleTime: 30_000,
     retry: false,
   });
 }

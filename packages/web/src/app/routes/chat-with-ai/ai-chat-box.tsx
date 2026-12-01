@@ -7,6 +7,7 @@ import {
   ModelOptions,
   PlatformRole,
 } from '@activepieces/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
 import {
   AnimatePresence,
@@ -114,6 +115,7 @@ function ChatBoxContent({
     projectId: sessionProjectId,
   });
 
+  const queryClient = useQueryClient();
   const {
     session,
     conversationId,
@@ -140,7 +142,10 @@ function ChatBoxContent({
     projectId: sessionProjectId,
     onTitleUpdate,
     onConversationCreated,
-    onTurnEnd,
+    onTurnEnd: () => {
+      void queryClient.invalidateQueries({ queryKey: ['chat-card-flow'] });
+      onTurnEnd?.();
+    },
     onConversationMissing,
     onCreditsExhausted: () => credits.setCreditsExhausted(true),
   });
@@ -245,8 +250,7 @@ function ChatBoxContent({
       }
       setHasSentMessage(true);
       scrollToBottomRef.current?.();
-      await sendMessage(text.trim(), files, options);
-      return true;
+      return sendMessage(text.trim(), files, options);
     },
     [
       sendMessage,
@@ -493,7 +497,8 @@ function ChatBoxContent({
                       isLastMessage={isLastAssistant}
                       onSendPrompt={sendPrompt}
                       replyCount={hasBuild ? replyCount : undefined}
-                      chatFailed={hasBuild ? failed : undefined}
+                      chatBusy={hasBuild ? isStreaming : undefined}
+                      chatFailed={hasBuild ? failed || wasCancelled : undefined}
                       claimedBuildIds={claimedBuilds}
                       conversationId={conversationId}
                       messageIndex={idx}
