@@ -84,6 +84,8 @@ export const AssistantMessage = memo(function AssistantMessage({
   isStreaming,
   isLastMessage = false,
   onSendPrompt,
+  replyCount,
+  chatFailed,
   claimedBuildIds = EMPTY_BUILD_IDS,
   isResumed = false,
   conversationId,
@@ -92,7 +94,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   message: ChatUIMessage;
   isStreaming: boolean;
   isLastMessage?: boolean;
-  onSendPrompt?: (text: string) => void;
+  onSendPrompt?: (text: string) => void | Promise<boolean>;
+  replyCount?: number | undefined;
+  chatFailed?: boolean | undefined;
   claimedBuildIds?: ReadonlySet<string>;
   isResumed?: boolean;
   conversationId?: string | null;
@@ -161,6 +165,8 @@ export const AssistantMessage = memo(function AssistantMessage({
             toolCallMeta={toolCallMeta}
             approveGate={approveGate}
             onSendPrompt={onSendPrompt}
+            replyCount={replyCount}
+            chatFailed={chatFailed}
             isAccordionOpen={isAccordionOpen}
             setIsAccordionOpen={setIsAccordionOpen}
             isResumed={isResumed}
@@ -280,6 +286,8 @@ function MessageBlocks({
   toolCallMeta,
   approveGate,
   onSendPrompt,
+  replyCount,
+  chatFailed,
   isAccordionOpen,
   setIsAccordionOpen,
   isResumed = false,
@@ -289,7 +297,9 @@ function MessageBlocks({
   message: ChatUIMessage;
   toolCallMeta: Record<string, ToolCallMeta>;
   approveGate: (gateId: string, payload?: Record<string, unknown>) => void;
-  onSendPrompt?: (text: string) => void;
+  onSendPrompt?: (text: string) => void | Promise<boolean>;
+  replyCount?: number | undefined;
+  chatFailed?: boolean | undefined;
   isAccordionOpen: boolean;
   setIsAccordionOpen: (open: boolean) => void;
   isResumed?: boolean;
@@ -519,11 +529,30 @@ function MessageBlocks({
             );
           case 'build-plan': {
             const children = block.children ?? [];
+            const resultBlocks = children.filter((b) => b.kind !== 'thinking');
             return (
               <div key={`build-${block.buildId}`} className="py-2">
                 <FlowBuildCard
                   buildId={block.buildId}
                   onSendPrompt={onSendPrompt}
+                  replyCount={replyCount}
+                  chatFailed={chatFailed}
+                  isStreaming={isStreaming}
+                  activityBlocks={children}
+                  results={
+                    resultBlocks.length > 0 ? (
+                      <MessageBlocks
+                        blocks={resultBlocks}
+                        isStreaming={isStreaming}
+                        message={message}
+                        toolCallMeta={toolCallMeta}
+                        approveGate={approveGate}
+                        onSendPrompt={onSendPrompt}
+                        isAccordionOpen={isAccordionOpen}
+                        setIsAccordionOpen={setIsAccordionOpen}
+                      />
+                    ) : null
+                  }
                   activity={
                     children.length > 0 ? (
                       <MessageBlocks
