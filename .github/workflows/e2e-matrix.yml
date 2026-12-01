@@ -25,6 +25,8 @@ on:
       - benchmark/docker-compose.yml
       - benchmark/docker-compose.minio.yml
       - benchmark/docker-compose.mail.yml
+      - benchmark/docker-compose.searxng.yml
+      - benchmark/searxng-fake/**
       - packages/tests-e2e/**
       - packages/pieces/community/mcp/**
       - packages/pieces/core/approval/**
