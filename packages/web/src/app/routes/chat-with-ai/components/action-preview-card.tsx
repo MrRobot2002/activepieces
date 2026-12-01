@@ -187,7 +187,6 @@ const APPROVE_VERBS = new Set([
   'archive',
   'assign',
   'book',
-  'cancel',
   'close',
   'comment',
   'copy',

@@ -1,22 +1,8 @@
 import { t } from 'i18next';
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Pencil,
-} from 'lucide-react';
+import { Check, Pencil } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { Fragment, useCallback, useId, useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -26,11 +12,17 @@ import { cn } from '@/lib/utils';
 
 import { MultiQuestion } from '../lib/message-parsers';
 
+import { CardFooter } from './chat-ui/card-footer';
 import { InteractiveCardShell } from './interactive-card-shell';
 import { OptionIcon } from './question-inputs/question-icon';
 import { RichQuestionInput } from './question-inputs/rich-question-input';
 
 const MAX_ICON_GRID_LABEL = 24;
+const FOCUS_TARGETS = [
+  '[aria-checked="true"],[aria-pressed="true"],[role="gridcell"][aria-selected="true"] button',
+  '[role="gridcell"][data-today="true"] button',
+  'input:not(:disabled),button:not(:disabled),[role="radio"],[role="slider"],[tabindex]:not([tabindex="-1"])',
+];
 
 function isChoiceQuestion(
   q: MultiQuestion,
@@ -52,31 +44,20 @@ export function MultiQuestionForm({
   const disabled = blockedReason !== undefined;
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [defaulted, setDefaulted] = useState<Record<number, boolean>>({});
   const [answerValues, setAnswerValues] = useState<Record<number, unknown>>({});
   const [submitted, setSubmitted] = useState(false);
   const [focusedRow, setFocusedRow] = useState<number | 'custom' | null>(null);
   const [hoveredRow, setHoveredRow] = useState<number | 'custom' | null>(null);
   const fieldId = useId();
+  const stepReadyRef = useRef(true);
   const firstOptionRef = useRef<HTMLDivElement | null>(null);
   const lastOptionRef = useRef<HTMLDivElement | null>(null);
   const optionRefs = useRef<(HTMLDivElement | null)[]>([]);
   const customAnswerInputRef = useRef<HTMLInputElement>(null);
-  const lastFocusedElRef = useRef<HTMLElement | null>(null);
 
   const isLastStep = currentStep === questions.length - 1;
   const currentAnswer = answers[currentStep]?.trim() ?? '';
-
-  useEffect(() => {
-    const target = firstOptionRef.current;
-    if (
-      target &&
-      lastFocusedElRef.current !== target &&
-      !chatDom.composerFocused()
-    ) {
-      target.focus({ preventScroll: true });
-      lastFocusedElRef.current = target;
-    }
-  }, [currentStep]);
 
   function setAnswer(value: string) {
     setAnswers((prev) => ({ ...prev, [currentStep]: value }));
@@ -86,17 +67,34 @@ export function MultiQuestionForm({
     (next: { display: string; value: unknown }) => {
       setAnswers((prev) => ({ ...prev, [currentStep]: next.display }));
       setAnswerValues((prev) => ({ ...prev, [currentStep]: next.value }));
+      setDefaulted((prev) => ({ ...prev, [currentStep]: false }));
     },
     [currentStep],
   );
 
-  function setFirstOptionEl(el: HTMLDivElement | null) {
-    firstOptionRef.current = el;
-    if (el && lastFocusedElRef.current !== el && !chatDom.composerFocused()) {
-      el.focus({ preventScroll: true });
-      lastFocusedElRef.current = el;
-    }
-  }
+  const setDefaultAnswer = useCallback(
+    (next: { display: string; value: unknown }) => {
+      setAnswers((prev) => ({ ...prev, [currentStep]: next.display }));
+      setAnswerValues((prev) => ({ ...prev, [currentStep]: next.value }));
+      setDefaulted((prev) => ({ ...prev, [currentStep]: true }));
+    },
+    [currentStep],
+  );
+
+  const focusedStepRef = useRef<number | null>(null);
+  const focusStepBody = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      stepReadyRef.current = true;
+      if (focusedStepRef.current === currentStep) return;
+      focusedStepRef.current = currentStep;
+      if (el.contains(document.activeElement)) return;
+      if (chatDom.composerFocused()) return;
+      const target = FOCUS_TARGETS.map((s) => el.querySelector<HTMLElement>(s));
+      target.find(Boolean)?.focus({ preventScroll: true });
+    },
+    [currentStep],
+  );
 
   function buildRecap(finalAnswers: Record<number, string>): string[] {
     return questions
@@ -110,6 +108,7 @@ export function MultiQuestionForm({
   function handleNext(overrideValue?: string) {
     const value = (overrideValue ?? currentAnswer).trim();
     if (!value) return;
+    setDefaulted((prev) => ({ ...prev, [currentStep]: false }));
     if (overrideValue !== undefined) {
       setAnswers((prev) => ({ ...prev, [currentStep]: overrideValue }));
     }
@@ -120,36 +119,25 @@ export function MultiQuestionForm({
           ? { ...answers, [currentStep]: overrideValue }
           : answers;
       setSubmitted(true);
-      const lines = buildRecap(finalAnswers);
-      if (lines.length === 0) {
-        onDismiss?.();
-        return;
-      }
-      onSubmit(lines.join('\n'));
+      onSubmit(buildRecap(finalAnswers).join('\n'));
     } else {
-      setCurrentStep((s) => s + 1);
+      stepReadyRef.current = false;
+      setCurrentStep(currentStep + 1);
     }
   }
 
   function handleSkip() {
-    if (isLastStep && (submitted || disabled)) return;
-    const answersWithoutSkipped = withoutStep({
-      record: answers,
-      step: currentStep,
-    });
-    setAnswers(answersWithoutSkipped);
-    setAnswerValues((prev) => withoutStep({ record: prev, step: currentStep }));
-    if (isLastStep) {
-      const lines = buildRecap(answersWithoutSkipped);
-      if (lines.length === 0) {
-        onDismiss?.();
-        return;
-      }
-      setSubmitted(true);
-      onSubmit(lines.join('\n'));
-    } else {
-      setCurrentStep((s) => s + 1);
+    if (submitted || disabled) return;
+    const answeredSoFar = Object.fromEntries(
+      Object.entries(answers).filter(([key]) => !defaulted[Number(key)]),
+    );
+    const lines = buildRecap(answeredSoFar);
+    if (lines.length === 0) {
+      onDismiss?.();
+      return;
     }
+    setSubmitted(true);
+    onSubmit(lines.join('\n'));
   }
 
   if (submitted) {
@@ -194,32 +182,12 @@ export function MultiQuestionForm({
         </AnimatePresence>
       }
       headerExtra={
-        <>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => setCurrentStep((s) => s - 1)}
-            disabled={currentStep === 0}
-            aria-label={t('Back')}
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <span className="text-xs tabular-nums px-1">
-            {t('{current} of {total}', {
-              current: currentStep + 1,
-              total: questions.length,
-            })}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => handleNext()}
-            disabled={!currentAnswer}
-            aria-label={t('Next')}
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </>
+        <span className="px-1 text-[13px] leading-5 tabular-nums text-gray-11">
+          {t('{current} of {total}', {
+            current: currentStep + 1,
+            total: questions.length,
+          })}
+        </span>
       }
     >
       <AnimatePresence mode="wait">
@@ -234,41 +202,66 @@ export function MultiQuestionForm({
           }}
           transition={{ duration: MOTION.base, ease: MOTION.easeOut }}
         >
-          {isChoiceQuestion(q) ? (
-            <ChoiceBody
-              question={q}
-              fieldId={fieldId}
-              answer={answers[currentStep]}
-              focusedRow={focusedRow}
-              hoveredRow={hoveredRow}
-              setFocusedRow={setFocusedRow}
-              setHoveredRow={setHoveredRow}
-              setAnswer={setAnswer}
-              onPick={handleNext}
-              onSkip={handleSkip}
-              firstOptionRef={firstOptionRef}
-              lastOptionRef={lastOptionRef}
-              optionRefs={optionRefs}
-              customAnswerInputRef={customAnswerInputRef}
-              setFirstOptionEl={setFirstOptionEl}
-            />
-          ) : (
-            <RichQuestionInput
-              question={q}
-              fieldId={fieldId}
-              displayValue={answers[currentStep] ?? ''}
-              value={answerValues[currentStep]}
-              onChange={setRichAnswer}
-              onSubmit={() => handleNext()}
-              onSkip={handleSkip}
-              isLastStep={isLastStep}
-            />
-          )}
+          <div ref={focusStepBody}>
+            {isChoiceQuestion(q) ? (
+              <ChoiceBody
+                question={q}
+                fieldId={fieldId}
+                answer={answers[currentStep]}
+                focusedRow={focusedRow}
+                hoveredRow={hoveredRow}
+                setFocusedRow={setFocusedRow}
+                setHoveredRow={setHoveredRow}
+                setAnswer={setAnswer}
+                onPick={handleNext}
+                firstOptionRef={firstOptionRef}
+                lastOptionRef={lastOptionRef}
+                optionRefs={optionRefs}
+                customAnswerInputRef={customAnswerInputRef}
+              />
+            ) : (
+              <RichQuestionInput
+                question={q}
+                fieldId={fieldId}
+                displayValue={answers[currentStep] ?? ''}
+                value={answerValues[currentStep]}
+                onChange={setRichAnswer}
+                onDefault={setDefaultAnswer}
+              />
+            )}
+          </div>
         </motion.div>
       </AnimatePresence>
-      {disabled && isLastStep && (
-        <p className="mt-3 text-xs text-gray-11">{blockedReason}</p>
+      {disabled && (
+        <p aria-hidden className="mt-3 text-xs text-gray-11">
+          {blockedReason}
+        </p>
       )}
+      <div className="mt-3">
+        <CardFooter
+          leading={{
+            label: t('Skip'),
+            onClick: handleSkip,
+            disabled,
+            disabledReason: blockedReason,
+          }}
+          onBack={
+            currentStep > 0
+              ? () => {
+                  stepReadyRef.current = false;
+                  setCurrentStep(currentStep - 1);
+                }
+              : undefined
+          }
+          primary={{
+            label: isLastStep ? t('Send') : t('Next'),
+            onClick: () => {
+              if (stepReadyRef.current) handleNext();
+            },
+            disabled: !currentAnswer || (isLastStep && disabled),
+          }}
+        />
+      </div>
     </InteractiveCardShell>
   );
 }
@@ -283,12 +276,10 @@ function ChoiceBody({
   setHoveredRow,
   setAnswer,
   onPick,
-  onSkip,
   firstOptionRef,
   lastOptionRef,
   optionRefs,
   customAnswerInputRef,
-  setFirstOptionEl,
 }: {
   question: Extract<MultiQuestion, { type: 'choice' }>;
   fieldId: string;
@@ -299,12 +290,10 @@ function ChoiceBody({
   setHoveredRow: React.Dispatch<React.SetStateAction<number | 'custom' | null>>;
   setAnswer: (value: string) => void;
   onPick: (value: string) => void;
-  onSkip: () => void;
   firstOptionRef: React.MutableRefObject<HTMLDivElement | null>;
   lastOptionRef: React.MutableRefObject<HTMLDivElement | null>;
   optionRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
   customAnswerInputRef: React.RefObject<HTMLInputElement | null>;
-  setFirstOptionEl: (el: HTMLDivElement | null) => void;
 }) {
   const options = question.options;
   const allowCustom = question.allowCustom !== false;
@@ -337,7 +326,13 @@ function ChoiceBody({
               <button
                 key={option.label}
                 type="button"
-                onClick={() => onPick(option.label)}
+                onClick={() => setAnswer(option.label)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  if (selected) onPick(option.label);
+                  else setAnswer(option.label);
+                }}
                 aria-pressed={selected}
                 className={cn(
                   'flex flex-col items-center gap-2 rounded-xl border border-gray-6/60 px-3 py-4 text-center text-sm transition-colors duration-(--dur-micro) ease-[ease] hover:bg-gray-3',
@@ -383,10 +378,10 @@ function ChoiceBody({
                   aria-checked={selected}
                   ref={(el) => {
                     optionRefs.current[i] = el;
-                    if (isFirst) setFirstOptionEl(el);
+                    if (isFirst) firstOptionRef.current = el;
                     if (isLast) lastOptionRef.current = el;
                   }}
-                  onClick={() => onPick(option.label)}
+                  onClick={() => setAnswer(option.label)}
                   onMouseEnter={() => setHoveredRow(i)}
                   onMouseLeave={() =>
                     setHoveredRow((prev) => (prev === i ? null : prev))
@@ -396,9 +391,15 @@ function ChoiceBody({
                     setFocusedRow((prev) => (prev === i ? null : prev))
                   }
                   onKeyDown={(e) => {
+                    if (e.key === ' ') {
+                      e.preventDefault();
+                      setAnswer(option.label);
+                      return;
+                    }
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      onPick(option.label);
+                      if (selected) onPick(option.label);
+                      else setAnswer(option.label);
                       return;
                     }
                     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -505,11 +506,6 @@ function ChoiceBody({
               className="h-auto flex-1 min-w-0 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 focus-visible:border-0 dark:bg-transparent"
               placeholder={t('Type your answer...')}
               value={isCustomTextActive ? answer : ''}
-              onFocus={() => {
-                if (options.some((o) => o.label === (answer ?? ''))) {
-                  setAnswer('');
-                }
-              }}
               onChange={(e) => setAnswer(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp' && lastOptionRef.current) {
@@ -532,36 +528,9 @@ function ChoiceBody({
                 }
               }}
             />
-            <Button
-              type="button"
-              variant={isCustomTextActive ? 'default' : 'outline'}
-              size={isCustomTextActive ? 'icon-xs' : 'xs'}
-              onClick={() =>
-                isCustomTextActive ? onPick((answer ?? '').trim()) : onSkip()
-              }
-              aria-label={isCustomTextActive ? t('Send') : t('Skip')}
-            >
-              {isCustomTextActive ? (
-                <ArrowRight className="size-4" />
-              ) : (
-                t('Skip')
-              )}
-            </Button>
           </label>
         </>
       )}
     </div>
-  );
-}
-
-function withoutStep<T>({
-  record,
-  step,
-}: {
-  record: Record<number, T>;
-  step: number;
-}): Record<number, T> {
-  return Object.fromEntries(
-    Object.entries(record).filter(([key]) => Number(key) !== step),
   );
 }

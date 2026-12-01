@@ -79,14 +79,7 @@ describe('ChatBottomBar skip', () => {
   });
 
   it.each([
-    [
-      'the strip Skip',
-      () => screen.getAllByRole('button', { name: 'Skip' }).at(-1),
-    ],
-    [
-      'the in-card Skip',
-      () => screen.getAllByRole('button', { name: 'Skip' })[0],
-    ],
+    ['the only Skip', () => screen.getByRole('button', { name: 'Skip' })],
     [
       'the card close button',
       () => screen.getByRole('button', { name: 'Dismiss' }),
@@ -112,7 +105,7 @@ describe('ChatBottomBar skip', () => {
     vi.useFakeTimers();
     try {
       renderBar();
-      fireEvent.click(screen.getAllByRole('button', { name: 'Skip' }).at(-1)!);
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
       vi.advanceTimersByTime(2000);
       store.tool = {
         type: 'tool-ap_show_questions',
@@ -123,7 +116,7 @@ describe('ChatBottomBar skip', () => {
       fireEvent.change(document.querySelector('textarea')!, {
         target: { value: 'x' },
       });
-      fireEvent.click(screen.getAllByRole('button', { name: 'Skip' }).at(-1)!);
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
       vi.advanceTimersByTime(1000);
 
       expect(screen.getByRole('status').textContent).toContain('Skipped');
