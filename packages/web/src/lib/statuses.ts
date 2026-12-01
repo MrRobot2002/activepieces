@@ -21,6 +21,8 @@ function statusLabel(status: LabelledChatStatus): string {
       return t('Working');
     case ChatStatus.NEEDS_YOU:
       return t('Needs you');
+    case ChatStatus.DONE:
+      return t('Done');
     case ChatStatus.FAILED:
       return t('Failed');
     case ChatStatus.STOPPED:
@@ -111,6 +113,7 @@ export type LabelledChatStatus = Exclude<ChatStatus, ChatStatus.INTERRUPTED>;
 export enum ChatStatus {
   WORKING = 'WORKING',
   NEEDS_YOU = 'NEEDS_YOU',
+  DONE = 'DONE',
   FAILED = 'FAILED',
   INTERRUPTED = 'INTERRUPTED',
   STOPPED = 'CHAT_STOPPED',
