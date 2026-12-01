@@ -51,7 +51,6 @@ import { Elapsed } from './subagent-primitives';
 import { useChatCardFlow } from './use-chat-card-flow';
 
 const MAX_LOGOS = 4;
-const NARROW_LOGOS = 2;
 
 export function FlowBuildCard({
   buildId,
@@ -258,7 +257,7 @@ function BuildCard({
                 <>
                   <FlowAppLogos flow={flowData?.flow ?? null} />
                   {hasDoneActions && (
-                    <div className="hidden items-center gap-2 @chat-sm/chat:flex">
+                    <div className="hidden items-center gap-2 @chat-md/chat:flex">
                       {actions}
                     </div>
                   )}
@@ -290,7 +289,7 @@ function BuildCard({
             }
           />
           {isDone && hasDoneActions && (
-            <div className="mt-3 flex items-center justify-end gap-2 @chat-sm/chat:hidden">
+            <div className="mt-3 flex items-center justify-end gap-2 @chat-md/chat:hidden">
               {actions}
             </div>
           )}
@@ -340,9 +339,7 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
   });
 
   if (summaries.length === 0) return null;
-  const shown = summaries.slice(0, MAX_LOGOS);
-  const extraWide = summaries.length - MAX_LOGOS;
-  const extraNarrow = summaries.length - NARROW_LOGOS;
+  const extra = summaries.length - MAX_LOGOS;
 
   return (
     <motion.div
@@ -351,15 +348,10 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
       animate={{ opacity: 1 }}
       transition={{ duration: MOTION.base, ease: MOTION.easeOut }}
     >
-      {shown.map((piece, index) => (
+      {summaries.slice(0, MAX_LOGOS).map((piece) => (
         <Tooltip key={piece.name}>
           <TooltipTrigger asChild>
-            <span
-              className={cn(
-                'size-4 shrink-0',
-                index >= NARROW_LOGOS && 'hidden @chat-md/chat:block',
-              )}
-            >
+            <span className="size-4 shrink-0">
               <ImageWithFallback
                 src={piece.logoUrl}
                 alt={piece.displayName}
@@ -370,16 +362,7 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
           <TooltipContent side="bottom">{piece.displayName}</TooltipContent>
         </Tooltip>
       ))}
-      {extraNarrow > 0 && (
-        <span className="text-xs text-gray-11 @chat-md/chat:hidden">
-          +{extraNarrow}
-        </span>
-      )}
-      {extraWide > 0 && (
-        <span className="hidden text-xs text-gray-11 @chat-md/chat:inline">
-          +{extraWide}
-        </span>
-      )}
+      {extra > 0 && <span className="text-xs text-gray-11">+{extra}</span>}
     </motion.div>
   );
 }
