@@ -1,5 +1,5 @@
 import { t } from 'i18next';
-import { RefObject, useCallback, useState } from 'react';
+import { CSSProperties, RefObject, useCallback, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -74,11 +74,7 @@ export function BatchApprovalTable({
 
   return (
     <div className="@container">
-      <div
-        data-start="false"
-        data-end="false"
-        className="group/table relative [--first:160px] @min-[480px]:[--first:220px]"
-      >
+      <div data-start="false" data-end="false" className="group/table relative">
         <div
           ref={measureRef}
           id={contentId}
@@ -93,20 +89,19 @@ export function BatchApprovalTable({
         >
           <table
             aria-label={t('Items to approve')}
-            style={{
-              width: `calc(var(--first) + ${
-                (columns.length - 1) * OTHER_COLUMN_WIDTH
-              }px)`,
-            }}
-            className="min-w-full table-fixed border-separate border-spacing-0 text-sm"
+            style={
+              {
+                '--others': `${(columns.length - 1) * OTHER_COLUMN_WIDTH}px`,
+              } as CSSProperties
+            }
+            className="w-[calc(160px+var(--others))] min-w-full @min-[480px]:w-[calc(220px+var(--others))] table-fixed border-separate border-spacing-0 text-sm"
           >
             <colgroup>
               {columns.map((column, i) => (
                 <col
                   key={column}
-                  style={{
-                    width: i === 0 ? 'var(--first)' : OTHER_COLUMN_WIDTH,
-                  }}
+                  className={i === 0 ? FIRST_COLUMN_CLASS : undefined}
+                  style={i === 0 ? undefined : { width: OTHER_COLUMN_WIDTH }}
                 />
               ))}
             </colgroup>
@@ -159,7 +154,7 @@ export function BatchApprovalTable({
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute top-px bottom-[calc(var(--scrollbar,0px)+1px)] left-[calc(var(--first)+1px)] w-6 bg-linear-to-r from-panel to-transparent opacity-0 transition-opacity duration-(--dur-micro) group-data-[start=true]/table:opacity-100 motion-reduce:transition-none"
+          className="pointer-events-none absolute top-px bottom-[calc(var(--scrollbar,0px)+1px)] left-[161px] @min-[480px]:left-[221px] w-6 bg-linear-to-r from-panel to-transparent opacity-0 transition-opacity duration-(--dur-micro) group-data-[start=true]/table:opacity-100 motion-reduce:transition-none"
         />
       </div>
     </div>
@@ -213,6 +208,7 @@ function cellText(value: unknown): string {
 const OPENED_ROWS = 6;
 const BORDER_HEIGHT = 2;
 const OTHER_COLUMN_WIDTH = 120;
+const FIRST_COLUMN_CLASS = 'w-[160px] @min-[480px]:w-[220px]';
 
 type BatchApprovalTableProps = {
   samples: Record<string, unknown>[];
