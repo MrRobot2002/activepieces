@@ -11,7 +11,11 @@ import {
   MessageActions,
 } from '@/components/prompt-kit/message';
 import { StreamingText } from '@/components/prompt-kit/streaming-text';
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { ToolCallMeta } from '@/features/chat/lib/chat-store';
 import { useChatStoreContext } from '@/features/chat/lib/chat-store-context';
 import {
@@ -21,12 +25,15 @@ import {
 } from '@/features/chat/lib/chat-types';
 import { useTts } from '@/features/chat/lib/use-tts';
 import { MOTION } from '@/features/workspace/lib/chat-layout';
+import { ChatStatus } from '@/lib/statuses';
 import { cn } from '@/lib/utils';
 
 import {
   buildMessageBlocks,
+  countFailedReceipts,
   findShowingApprovalId,
   getLastThinkingSegment,
+  isCardGroupOpenByDefault,
   MessageBlock,
   OutcomeCardBlock,
 } from '../lib/message-blocks';
@@ -42,6 +49,7 @@ import { ThinkingBlock } from './activity-accordion';
 import { BatchProgressCard } from './batch-progress-card';
 import { CardSkeleton } from './card-skeletons';
 import { ChatLine } from './chat-ui/chat-line';
+import { ChatStatusIcon } from './chat-ui/chat-status';
 import { ConnectionPickerCard } from './connection-picker-card';
 import { ExpiredGateCard, hasExpiredGate } from './expired-gate-card';
 import { FeedbackButtons } from './feedback-buttons';
@@ -460,8 +468,13 @@ function MessageBlocks({
             );
           case 'batch-progress':
             return (
-              <div key={`batch-${i}`} className="py-2">
-                <BatchProgressCard progress={block.data} />
+              <div key={`batch-${block.toolCallId ?? i}`} className="py-2">
+                <BatchProgressCard
+                  progress={block.data}
+                  pieceName={block.pieceName}
+                  animate={isStreaming}
+                  stopped={block.stopped}
+                />
               </div>
             );
           case 'memory-saved':
@@ -482,7 +495,11 @@ function MessageBlocks({
                 key={`card-${block.kind}-${block.toolCallId}`}
                 className="py-2"
               >
-                <OutcomeCard block={block} toolCallMeta={toolCallMeta} />
+                <OutcomeCard
+                  block={block}
+                  toolCallMeta={toolCallMeta}
+                  animate={isStreaming}
+                />
               </div>
             );
           case 'card-group':
@@ -540,15 +557,25 @@ function MessageBlocks({
 function OutcomeCard({
   block,
   toolCallMeta,
+  inGroup,
+  animate,
 }: {
   block: OutcomeCardBlock;
   toolCallMeta: Record<string, ToolCallMeta>;
+  inGroup?: boolean;
+  animate?: boolean;
 }) {
   switch (block.kind) {
     case 'action-receipt': {
       const receipt = toolCallMeta[block.toolCallId]?.actionReceipt;
       if (!receipt) return null;
-      return <ActionReceiptCard receipt={receipt} />;
+      return (
+        <ActionReceiptCard
+          receipt={receipt}
+          inGroup={inGroup}
+          animate={animate}
+        />
+      );
     }
     case 'image': {
       const image = toolCallMeta[block.toolCallId]?.image;
@@ -571,9 +598,6 @@ function OutcomeCard({
   }
 }
 
-// A run of adjacent outcome cards collapses into one quiet, expandable group so
-// a batch of writes doesn't flood the timeline. Collapsed by default — the count
-// header tells the user how many landed; expanding reveals each card.
 function CardGroup({
   cards,
   toolCallMeta,
@@ -581,30 +605,73 @@ function CardGroup({
   cards: OutcomeCardBlock[];
   toolCallMeta: Record<string, ToolCallMeta>;
 }) {
-  const [open, setOpen] = useState(false);
+  const failed = countFailedReceipts({ cards, toolCallMeta });
+  const receiptsOnly = cards.every((card) => card.kind === 'action-receipt');
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? isCardGroupOpenByDefault({ cards, toolCallMeta });
+  const summary = [
+    cards.length - failed > 0 &&
+      t('{count} done', { count: cards.length - failed }),
+    failed > 0 && t('{count} failed', { count: failed }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <div className="py-2">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          className="flex w-full items-center gap-1.5 text-left text-sm text-gray-11 transition-colors duration-(--dur-micro) ease-[ease] hover:text-gray-12"
-        >
-          <span>{t('chatOutcomeCount', { count: cards.length })}</span>
-          <ChevronDown
+      <Collapsible open={open} onOpenChange={setUserOpen}>
+        {receiptsOnly ? (
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded-md text-start outline-none focus-visible:ring-1 focus-visible:ring-gray-8"
+            >
+              <ChatStatusIcon
+                status={failed > 0 ? ChatStatus.FAILED : ChatStatus.DONE}
+              />
+              <span className="text-sm text-gray-12">
+                {t('chatOutcomeCount', { count: cards.length })}
+              </span>
+              <span className="min-w-0 truncate text-[13px] leading-5 text-gray-9">
+                {summary}
+              </span>
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  'size-3.5 shrink-0 text-gray-9 transition-[rotate] duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
+                  open && 'rotate-180',
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
+        ) : (
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center gap-1.5 text-left text-sm text-gray-11 transition-colors duration-(--dur-micro) ease-[ease] hover:text-gray-12"
+            >
+              <span>{t('chatOutcomeCount', { count: cards.length })}</span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 shrink-0 opacity-50 transition-transform duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
+                  open && 'rotate-180',
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
+        )}
+        <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none">
+          <div
             className={cn(
-              'size-3.5 shrink-0 opacity-50 transition-transform duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
-              open && 'rotate-180',
+              'flex flex-col gap-2',
+              receiptsOnly ? 'mt-3' : 'mt-2',
             )}
-          />
-        </button>
-        <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden">
-          <div className="mt-2 flex flex-col gap-2">
+          >
             {cards.map((card, idx) => (
               <OutcomeCard
                 key={`${card.kind}-${card.toolCallId}-${idx}`}
                 block={card}
                 toolCallMeta={toolCallMeta}
+                inGroup
               />
             ))}
           </div>

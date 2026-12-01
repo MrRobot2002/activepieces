@@ -1077,12 +1077,8 @@
   "chatOutcomeCount": "{count, plural, =1 {1 result} other {# results}}",
   "Q{number}. {question}": "Q{number}. {question}",
   "→ {answer}": "→ {answer}",
-  "succeeded": "succeeded",
-  "failed": "failed",
   "Done": "Done",
-  "Failed items": "Failed items",
   "Unknown error": "Unknown error",
-  "more": "more",
   "Show less": "Show less",
   "Couldn't generate the image": "Couldn't generate the image",
   "This step didn't complete": "This step didn't complete",
@@ -4181,5 +4177,9 @@
   "Items to approve": "Items to approve",
   "Show preview": "Show preview",
   "Hide preview": "Hide preview",
-  "Couldn't send your decision. Try again.": "Couldn't send your decision. Try again."
+  "Couldn't send your decision. Try again.": "Couldn't send your decision. Try again.",
+  "Item {number}": "Item {number}",
+  "{count} done": "{count} done",
+  "{count} failed": "{count} failed",
+  "{done} of {total} done": "{done} of {total} done"
 }
