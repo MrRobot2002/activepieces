@@ -16,29 +16,49 @@ describe('buildMessageBlocks batch progress', () => {
     expect(blocks.map((b) => b.kind)).not.toContain('card-skeleton');
   });
 
-  it('shows the failed skeleton on output-error, not live progress', () => {
+  it('shows a stopped batch card when the batch errored mid-run while streaming', () => {
     const { blocks } = build({ state: 'output-error', isStreaming: true });
+    expect(batchBlock(blocks)?.stopped).toBe(true);
+    expect(blocks.map((b) => b.kind)).not.toContain('card-skeleton');
+  });
+
+  it('keeps the failed skeleton when a batch errors with no progress at all', () => {
+    const { blocks } = build({
+      state: 'output-error',
+      isStreaming: true,
+      withBatchMeta: false,
+    });
+    expect(blocks.map((b) => b.kind)).not.toContain('batch-progress');
+    expect(skeletonPhase(blocks)).toBe('failed');
+  });
+
+  it('keeps the failed skeleton when the saved progress is already final', () => {
+    const { blocks } = build({
+      state: 'output-error',
+      isStreaming: false,
+      progress: { done: true },
+    });
     expect(blocks.map((b) => b.kind)).not.toContain('batch-progress');
     expect(skeletonPhase(blocks)).toBe('failed');
   });
 
   it('shows a stopped batch card when the stream ended without output', () => {
     const { blocks } = build({ state: 'input-available', isStreaming: false });
-    const batch = blocks.find((b) => b.kind === 'batch-progress');
-    expect(batch?.kind === 'batch-progress' && batch.stopped).toBe(true);
+    expect(batchBlock(blocks)?.stopped).toBe(true);
     expect(blocks.map((b) => b.kind)).not.toContain('card-skeleton');
   });
 
   it('does not mark live progress as stopped', () => {
     const { blocks } = build({ state: 'input-available', isStreaming: true });
-    const batch = blocks.find((b) => b.kind === 'batch-progress');
-    expect(batch?.kind === 'batch-progress' && batch.stopped).toBe(false);
+    expect(batchBlock(blocks)?.stopped).toBe(false);
   });
 
-  it('shows the failed skeleton for a batch that errored after the stream ended', () => {
+  it('shows a stopped batch card with its counts after a reload of an interrupted batch', () => {
     const { blocks } = build({ state: 'output-error', isStreaming: false });
-    expect(blocks.map((b) => b.kind)).not.toContain('batch-progress');
-    expect(skeletonPhase(blocks)).toBe('failed');
+    const batch = batchBlock(blocks);
+    expect(batch?.stopped).toBe(true);
+    expect(batch?.data.completed).toBe(23);
+    expect(blocks.map((b) => b.kind)).not.toContain('card-skeleton');
   });
 
   it('shows no skeleton for a finished stream with no batch history', () => {
@@ -94,6 +114,18 @@ describe('isCardGroupOpenByDefault', () => {
     ).toBe(true);
   });
 
+  it('opens a mixed group when a receipt failed', () => {
+    expect(
+      isCardGroupOpenByDefault({
+        cards: [
+          { kind: 'image', toolCallId: 'i' },
+          { kind: 'action-receipt', toolCallId: 'b' },
+        ],
+        toolCallMeta: { b: receipt('failed') },
+      }),
+    ).toBe(true);
+  });
+
   it('stays closed when all receipts are done', () => {
     expect(
       isCardGroupOpenByDefault({
@@ -108,10 +140,12 @@ function build({
   state,
   isStreaming,
   withBatchMeta = true,
+  progress = {},
 }: {
   state: 'input-available' | 'output-error';
   isStreaming: boolean;
   withBatchMeta?: boolean;
+  progress?: { done?: boolean };
 }) {
   const parts = [
     {
@@ -139,6 +173,7 @@ function build({
               succeeded: 23,
               failed: 0,
               done: false,
+              ...progress,
               results: [],
             },
           },
@@ -146,6 +181,11 @@ function build({
       : {}) as unknown as Record<string, ToolCallMeta>,
     claimedBuildIds: new Set(),
   });
+}
+
+function batchBlock(blocks: ReturnType<typeof build>['blocks']) {
+  const block = blocks.find((b) => b.kind === 'batch-progress');
+  return block?.kind === 'batch-progress' ? block : undefined;
 }
 
 function skeletonPhase(blocks: ReturnType<typeof build>['blocks']) {

@@ -1,7 +1,7 @@
 import { isObject } from '@activepieces/core-utils';
 import { ActionReceiptEvent } from '@activepieces/shared';
 import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   Collapsible,
@@ -34,8 +34,10 @@ export function ActionReceiptCard({
   animate?: boolean;
 }) {
   const failed = receipt.status === 'failed';
-  const output = tryParseJson(receipt.output);
-  const detail = failed ? receipt.errorMessage || output : output;
+  const output = useMemo(() => tryParseJson(receipt.output), [receipt.output]);
+  const errorInMeta = failed && !!inGroup && !!receipt.errorMessage;
+  const detail =
+    failed && !errorInMeta ? receipt.errorMessage || output : output;
   const foldable = !isEmptyOutput(detail);
   const [open, setOpen] = useState(failed && !inGroup);
   const { summary } = piecesHooks.usePieceSummary({
@@ -49,9 +51,7 @@ export function ActionReceiptCard({
       inline={foldable}
       meta={cardMeta.join([
         summary?.displayName,
-        failed && inGroup && receipt.errorMessage
-          ? receipt.errorMessage
-          : formatTimestamp(receipt.timestamp),
+        errorInMeta ? receipt.errorMessage : formatTimestamp(receipt.timestamp),
       ])}
       trailing={
         <>

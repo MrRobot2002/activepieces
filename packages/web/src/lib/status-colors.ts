@@ -96,6 +96,7 @@ function colorsOf(status: Status): StatusColors {
     case BatchChildStatus.DID_NOT_RUN:
     case BatchChildStatus.LOGS_UNAVAILABLE:
     case ChatStatus.INTERRUPTED:
+    case ChatStatus.STOPPED:
     case ChatStatus.UNREAD:
       return NEUTRAL;
     case FlowRunStatus.RUNNING:

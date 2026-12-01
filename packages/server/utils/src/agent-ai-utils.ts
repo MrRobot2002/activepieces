@@ -255,6 +255,7 @@ function buildStepParts({ content }: {
                 if (toolName === 'ap_execute_action' && typeof rawOutput === 'object' && rawOutput !== null && 'batchProgress' in rawOutput) {
                     parts.push({
                         type: PersistedAgentPartType.BATCH_PROGRESS,
+                        toolCallId: part.toolCallId ?? '',
                         data: (rawOutput as Record<string, unknown>)['batchProgress'] as Record<string, unknown>,
                     })
                 }

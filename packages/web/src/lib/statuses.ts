@@ -23,6 +23,8 @@ function statusLabel(status: LabelledChatStatus): string {
       return t('Needs you');
     case ChatStatus.FAILED:
       return t('Failed');
+    case ChatStatus.STOPPED:
+      return t('Stopped');
     case ChatStatus.UNREAD:
       return t('New response');
   }
@@ -111,5 +113,6 @@ export enum ChatStatus {
   NEEDS_YOU = 'NEEDS_YOU',
   FAILED = 'FAILED',
   INTERRUPTED = 'INTERRUPTED',
+  STOPPED = 'CHAT_STOPPED',
   UNREAD = 'UNREAD',
 }

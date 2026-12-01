@@ -261,7 +261,8 @@ export function buildMessageBlocks({
         result.push({
           kind: 'batch-progress',
           data: batchPart,
-          stopped: !isStreaming && !batchPart.done,
+          stopped:
+            !batchPart.done && !isLiveBatch({ state: p.state, isStreaming }),
           toolCallId: chatPartUtils.getToolCallId(p),
           pieceName: chatPartUtils.extractPieceNames(
             isObject(p.input) ? p.input : undefined,
@@ -337,10 +338,7 @@ export function isCardGroupOpenByDefault({
   cards: OutcomeCardBlock[];
   toolCallMeta: Record<string, ToolCallMeta>;
 }): boolean {
-  return (
-    cards.every((card) => card.kind === 'action-receipt') &&
-    countFailedReceipts({ cards, toolCallMeta }) > 0
-  );
+  return countFailedReceipts({ cards, toolCallMeta }) > 0;
 }
 
 function pickBatchProgress({
@@ -358,13 +356,13 @@ function pickBatchProgress({
   const fromMeta = toolCallId
     ? toolCallMeta[toolCallId]?.batchProgress
     : undefined;
+  if (!fromMeta) return undefined;
   if (isLiveBatch({ state: part.state, isStreaming })) return fromMeta;
-  const interrupted =
-    !isStreaming &&
-    part.state !== 'output-error' &&
+  const cutOff =
+    !fromMeta.done &&
     part.state !== 'output-denied' &&
     part.state !== 'output-available';
-  return interrupted ? fromMeta : undefined;
+  return cutOff ? fromMeta : undefined;
 }
 
 function isLiveBatch({

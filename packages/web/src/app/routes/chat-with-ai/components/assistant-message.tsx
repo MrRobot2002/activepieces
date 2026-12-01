@@ -505,9 +505,10 @@ function MessageBlocks({
           case 'card-group':
             return (
               <CardGroup
-                key={`card-group-${i}`}
+                key={`card-group-${block.cards[0]?.toolCallId ?? i}`}
                 cards={block.cards}
                 toolCallMeta={toolCallMeta}
+                animate={isStreaming}
               />
             );
           case 'card-skeleton':
@@ -601,9 +602,11 @@ function OutcomeCard({
 function CardGroup({
   cards,
   toolCallMeta,
+  animate,
 }: {
   cards: OutcomeCardBlock[];
   toolCallMeta: Record<string, ToolCallMeta>;
+  animate: boolean;
 }) {
   const failed = countFailedReceipts({ cards, toolCallMeta });
   const receiptsOnly = cards.every((card) => card.kind === 'action-receipt');
@@ -619,46 +622,39 @@ function CardGroup({
   return (
     <div className="py-2">
       <Collapsible open={open} onOpenChange={setUserOpen}>
-        {receiptsOnly ? (
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-md text-start outline-none focus-visible:ring-1 focus-visible:ring-gray-8"
-            >
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              'flex w-full items-center rounded-md text-start outline-none focus-visible:ring-1 focus-visible:ring-gray-8',
+              receiptsOnly
+                ? 'gap-2'
+                : 'gap-1.5 text-sm text-gray-11 transition-colors duration-(--dur-micro) ease-[ease] hover:text-gray-12',
+            )}
+          >
+            {receiptsOnly && (
               <ChatStatusIcon
                 status={failed > 0 ? ChatStatus.FAILED : ChatStatus.DONE}
               />
-              <span className="text-sm text-gray-12">
-                {t('chatOutcomeCount', { count: cards.length })}
-              </span>
+            )}
+            <span className={cn(receiptsOnly && 'text-sm text-gray-12')}>
+              {t('chatOutcomeCount', { count: cards.length })}
+            </span>
+            {receiptsOnly && (
               <span className="min-w-0 truncate text-[13px] leading-5 text-gray-9">
                 {summary}
               </span>
-              <ChevronDown
-                aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0 text-gray-9 transition-[rotate] duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
-                  open && 'rotate-180',
-                )}
-              />
-            </button>
-          </CollapsibleTrigger>
-        ) : (
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="flex w-full items-center gap-1.5 text-left text-sm text-gray-11 transition-colors duration-(--dur-micro) ease-[ease] hover:text-gray-12"
-            >
-              <span>{t('chatOutcomeCount', { count: cards.length })}</span>
-              <ChevronDown
-                className={cn(
-                  'size-3.5 shrink-0 opacity-50 transition-transform duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
-                  open && 'rotate-180',
-                )}
-              />
-            </button>
-          </CollapsibleTrigger>
-        )}
+            )}
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                'size-3.5 shrink-0 transition-[rotate] duration-(--dur-base) ease-(--ease-ap-out) motion-reduce:transition-none',
+                receiptsOnly ? 'text-gray-9' : 'opacity-50',
+                open && 'rotate-180',
+              )}
+            />
+          </button>
+        </CollapsibleTrigger>
         <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none">
           <div
             className={cn(
@@ -672,6 +668,7 @@ function CardGroup({
                 block={card}
                 toolCallMeta={toolCallMeta}
                 inGroup
+                animate={animate}
               />
             ))}
           </div>

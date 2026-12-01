@@ -1,6 +1,5 @@
 import { BatchProgressData } from '@activepieces/shared';
 import { t } from 'i18next';
-import { Square } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { piecesHooks } from '@/features/pieces/hooks/pieces-hooks';
@@ -48,7 +47,13 @@ export function BatchProgressCard({
             summary?.displayName,
             progressText({ progress, stopped }),
           ])}
-          trailing={<BatchStatus progress={progress} stopped={stopped} />}
+          trailing={
+            <BatchStatus
+              progress={progress}
+              stopped={stopped}
+              appName={summary?.displayName}
+            />
+          }
         />
         <SplitBar progress={progress} />
         {progress.done && hasFailures && <FailedRows results={failedResults} />}
@@ -60,17 +65,18 @@ export function BatchProgressCard({
 function BatchStatus({
   progress,
   stopped,
+  appName,
 }: {
   progress: BatchProgressData;
   stopped: boolean;
+  appName?: string;
 }) {
-  const finished = progress.done || stopped;
   return (
     <>
       <span role="status" className="sr-only">
-        {finished ? finishedAnnouncement({ progress, stopped }) : null}
+        {announcement({ progress, stopped, appName })}
       </span>
-      <span aria-hidden={!finished ? true : undefined}>
+      <span aria-hidden>
         <VisibleStatus progress={progress} stopped={stopped} />
       </span>
     </>
@@ -84,16 +90,7 @@ function VisibleStatus({
   progress: BatchProgressData;
   stopped: boolean;
 }) {
-  if (stopped) {
-    return (
-      <span className="flex shrink-0 items-center gap-1.5">
-        <Square aria-hidden className="size-4 shrink-0 text-gray-9" />
-        <span className="text-[13px] leading-5 font-medium text-gray-11">
-          {t('Stopped')}
-        </span>
-      </span>
-    );
-  }
+  if (stopped) return <ChatStatusText status={ChatStatus.STOPPED} />;
   if (!progress.done) {
     return (
       <ChatStatusText status={ChatStatus.WORKING}>
@@ -114,14 +111,24 @@ function VisibleStatus({
   return <ChatStatusText status={ChatStatus.DONE} />;
 }
 
-function finishedAnnouncement({
+function announcement({
   progress,
   stopped,
+  appName,
 }: {
   progress: BatchProgressData;
   stopped: boolean;
+  appName?: string;
 }): string {
   if (stopped) return t('Stopped');
+  if (!progress.done) {
+    return appName
+      ? t('chatBatchRunningOn', {
+          count: progress.total,
+          app: appName,
+        })
+      : t('chatBatchRunning', { count: progress.total });
+  }
   if (progress.failed > 0) {
     return t('{count} failed', { count: progress.failed });
   }

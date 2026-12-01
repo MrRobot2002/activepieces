@@ -98,6 +98,7 @@ function StatusGlyph({ status }: { status: ChatStatus }) {
         </>
       );
     case ChatStatus.INTERRUPTED:
+    case ChatStatus.STOPPED:
       return (
         <>
           <circle cx="8" cy="8" r="7" fill="currentColor" />
