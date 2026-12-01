@@ -110,13 +110,23 @@ export function ActionReceiptCard({
 }
 
 function Detail({ detail }: { detail: unknown }) {
-  if (isObject(detail) && !Array.isArray(detail)) {
+  if (isFlatObject(detail)) {
     return (
       <KeyValueWell entries={Object.entries(detail)} className="max-h-80" />
     );
   }
   const text = typeof detail === 'string' ? detail : JSON.stringify(detail);
   return <TextWell text={text} className="max-h-80" />;
+}
+
+function isFlatObject(value: unknown): value is Record<string, unknown> {
+  return (
+    isObject(value) &&
+    !Array.isArray(value) &&
+    Object.values(value).every(
+      (entry) => !isObject(entry) && !Array.isArray(entry),
+    )
+  );
 }
 
 function formatTimestamp(timestamp: string): string {
