@@ -233,7 +233,7 @@ export function createBuildPlanTools({ eventEmitter, getProjectId }: {
                     flowName,
                     tagline,
                     iconName,
-                    steps: rows.map(({ id, label, status }) => ({ id, label, status })),
+                    steps: rows.map(({ id, label, status, flowName: rowFlowName }) => ({ id, label, status, ...spreadIfDefined('flowName', rowFlowName) })),
                     updatedAt: new Date().toISOString(),
                     ...spreadIfDefined('flowId', input.flowId ?? currentPlan?.flowId),
                     ...spreadIfDefined('projectId', getProjectId() ?? undefined),
@@ -350,7 +350,7 @@ function plannedFlowRows({ plannedRows, builtFlows, flowRow, finished }: { plann
         const wanted = isNil(flowName) ? '' : comparableName(flowName)
         const flow = wanted.length === 0 ? undefined : builtFlows.find((candidate) => comparableName(candidate.name) === wanted)
         if (isNil(flow)) {
-            return [{ id, label, status: finished ? 'done' : status }]
+            return [{ id, label, status: finished ? 'done' : status, ...spreadIfDefined('flowName', flowName) }]
         }
         if (shown.has(flow.flowId)) {
             return []

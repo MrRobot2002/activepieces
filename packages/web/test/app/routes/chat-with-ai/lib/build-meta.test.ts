@@ -43,6 +43,12 @@ describe('rowsAreFlows', () => {
     ).toBe(true);
   });
 
+  it('is true while planned flow rows are not built yet', () => {
+    const build = planOf('building', ['a', 'b'], ['pending', 'pending']);
+    build.steps[0].flowName = 'First flow';
+    expect(rowsAreFlows({ build: { ...build, flowId: undefined } })).toBe(true);
+  });
+
   it('is false before a flow exists', () => {
     const build = planOf('building', ['a', 'b'], ['done', 'pending']);
     expect(rowsAreFlows({ build: { ...build, flowId: undefined } })).toBe(

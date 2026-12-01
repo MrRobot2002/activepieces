@@ -191,12 +191,14 @@ function BuildCard({
   const isOpen = userOpen ?? !isDone;
   const projectId = build.projectId ?? authenticationSession.getProjectId();
   const flowId = isDone || isFailed ? build.flowId : undefined;
-  const { data: flowData, isError } = useChatCardFlow({ flowId });
+  const { data: flowData, isError, isFetching } = useChatCardFlow({ flowId });
   const flowLoading = !!flowId && !flowData && !isError;
   const flowGone = !!flowData?.isGone;
   const flowEnabled = flowData?.flow?.status === FlowStatus.ENABLED;
-  const canOpenInBuilder = !!flowId && !!projectId && (isDone || isFailed);
-  const canTurnOn = isDone && !!flowId && !!projectId && !flowEnabled;
+  const canOpenInBuilder =
+    !!flowId && !!projectId && !flowGone && (isDone || isFailed);
+  const canTurnOn =
+    isDone && !!flowId && !!projectId && !flowGone && !flowEnabled;
 
   const actions = (
     <>
@@ -205,14 +207,14 @@ function BuildCard({
           projectId={projectId}
           flowId={flowId}
           primary={false}
-          disabled={flowLoading || flowGone}
+          disabled={flowLoading}
         />
       )}
       {canTurnOn && (
         <Button
           size="sm"
-          className="px-3.5 font-medium"
-          disabled={!onSendPrompt || chatBusy || turnOnPending || flowGone}
+          className={cn('px-3.5 font-medium', flowLoading && 'invisible')}
+          disabled={!onSendPrompt || chatBusy || turnOnPending || isFetching}
           onClick={() => {
             if (!onSendPrompt) return;
             void lockUntilDropped({
@@ -311,7 +313,7 @@ function BuildCard({
                   projectId={projectId}
                   flowId={flowId}
                   primary
-                  disabled={flowLoading || flowGone}
+                  disabled={flowLoading}
                 />
               </div>
             )}
