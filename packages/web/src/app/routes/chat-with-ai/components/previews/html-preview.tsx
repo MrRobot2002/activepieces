@@ -20,6 +20,13 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
+function lockedPage(html: string): string {
+  const escaped = html.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${t(
+    'HTML preview',
+  )}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style></head><body><iframe sandbox="" srcdoc="${escaped}"></iframe></body></html>`;
+}
+
 function HtmlFrame({ html, className }: { html: string; className?: string }) {
   const stableHtml = useDebouncedValue(html, 250);
   return (
@@ -52,7 +59,7 @@ export function HtmlPreview({
 
   const openInNewTab = () => {
     if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
-    const blob = new Blob([html], { type: 'text/html' });
+    const blob = new Blob([lockedPage(html)], { type: 'text/html' });
     blobUrlRef.current = URL.createObjectURL(blob);
     window.open(blobUrlRef.current, '_blank', 'noopener,noreferrer');
   };

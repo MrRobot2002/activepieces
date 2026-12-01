@@ -109,7 +109,6 @@ export function ChatBottomBar({
         preview={pendingActionPreview}
         onRun={() => approveGate(toolCallId)}
         onCancel={() => rejectGate(toolCallId)}
-        onDismiss={() => skipCard(skip)}
       />
     );
   } else if (activeDisplayTool) {

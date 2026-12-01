@@ -38,7 +38,7 @@ export function ChatStatusText({ status, children }: ChatStatusTextProps) {
       <ChatStatusIcon status={status} />
       <span
         className={cn(
-          'text-xs leading-5 font-medium',
+          'text-[13px] leading-5 font-medium',
           statusColors.of(status).text,
         )}
       >
@@ -82,6 +82,20 @@ function StatusGlyph({ status }: { status: ChatStatus }) {
             strokeWidth="1.75"
           />
           <circle cx="8" cy="8" r="2.5" fill="currentColor" />
+        </>
+      );
+    case ChatStatus.DONE:
+      return (
+        <>
+          <circle cx="8" cy="8" r="7" fill="currentColor" />
+          <path
+            d="M4.9 8.3l2.2 2.2 4-4.4"
+            fill="none"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="stroke-white"
+          />
         </>
       );
     case ChatStatus.FAILED:

@@ -26,8 +26,21 @@ function sendApprovalDecision({
   gateId: string;
   approved: boolean;
   payload?: Record<string, unknown>;
-}): void {
-  void chatApi.approveToolCall({ gateId, approved, payload });
+}): Promise<void> {
+  return chatApi.approveToolCall({ gateId, approved, payload });
+}
+
+function restoreGate(
+  prev: ChatStoreState,
+  gateId: string,
+  meta: ToolCallMeta | undefined,
+): Partial<ChatStoreState> {
+  return {
+    dismissedGateIds: omit(prev.dismissedGateIds, [gateId]),
+    toolCallMeta: meta
+      ? { ...prev.toolCallMeta, [gateId]: meta }
+      : prev.toolCallMeta,
+  };
 }
 
 function extractQuestionsFromInput(part: AnyToolPart | null): MultiQuestion[] {
@@ -92,7 +105,7 @@ function dismissAndCleanup(
 }
 
 export const createChatStore = () =>
-  create<ChatStoreState>((set) => ({
+  create<ChatStoreState>((set, get) => ({
     conversationId: null,
     quickReplies: [],
     offerRecurringAutomation: false,
@@ -105,12 +118,18 @@ export const createChatStore = () =>
     chatAreaWidth: 0,
 
     approveGate: (gateId: string, payload?: Record<string, unknown>) => {
+      const meta = get().toolCallMeta[gateId];
       set((prev) => dismissAndCleanup(prev, gateId));
-      sendApprovalDecision({ gateId, approved: true, payload });
+      void sendApprovalDecision({ gateId, approved: true, payload }).catch(() =>
+        set((prev) => restoreGate(prev, gateId, meta)),
+      );
     },
     rejectGate: (gateId: string) => {
+      const meta = get().toolCallMeta[gateId];
       set((prev) => dismissAndCleanup(prev, gateId));
-      sendApprovalDecision({ gateId, approved: false });
+      void sendApprovalDecision({ gateId, approved: false }).catch(() =>
+        set((prev) => restoreGate(prev, gateId, meta)),
+      );
     },
     dismissGate: (gateId: string) => {
       set((prev) => dismissAndCleanup(prev, gateId));

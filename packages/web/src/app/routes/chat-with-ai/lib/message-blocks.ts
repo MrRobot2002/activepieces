@@ -127,7 +127,8 @@ export function buildMessageBlocks({
       isStreaming &&
       cardKind &&
       !finishedWithoutCard &&
-      !toolCallMeta[toolCallId]?.batchProgress
+      !toolCallMeta[toolCallId]?.batchProgress &&
+      !toolCallMeta[toolCallId]?.actionPreview
     ) {
       const state = p.state;
       const phase: CardSkeletonPhase =

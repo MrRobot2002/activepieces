@@ -1051,7 +1051,7 @@
   "Pick another model to continue": "Pick another model to continue",
   "Or tell me the work you want gone": "Or tell me the work you want gone",
   "Ask, build, or run a task...": "Ask, build, or run a task...",
-  "{actionDisplayName} · {count} items": "{actionDisplayName} · {count} items",
+  "{actionDisplayName} · {count, plural, =1 {1 item} other {# items}}": "{actionDisplayName} · {count, plural, =1 {1 item} other {# items}}",
   "Asked by {taskTitle}": "Asked by {taskTitle}",
   "Using: {connectionLabel}": "Using: {connectionLabel}",
   "Hide output": "Hide output",
@@ -4174,5 +4174,8 @@
   "Couldn't update single sign-on": "Couldn't update single sign-on",
   "Single sign-on setup saved. It stays off until you turn it on.": "Single sign-on setup saved. It stays off until you turn it on.",
   "single sign-on settings": "single sign-on settings",
-  "File": "File"
+  "File": "File",
+  "Show all": "Show all",
+  "Show more": "Show more",
+  "{shown} of {total} items": "{shown} of {total} items"
 }
