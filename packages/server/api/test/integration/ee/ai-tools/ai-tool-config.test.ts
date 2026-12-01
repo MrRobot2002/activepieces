@@ -207,6 +207,23 @@ describe('AI Tools API', () => {
             expect(tools.webSearch?.apiKey).toBeUndefined()
         })
 
+        it('needs a new key to switch from SearXNG to a service with its own key', async () => {
+            vi.spyOn(webSearchApi, 'search').mockResolvedValue({ results: [] })
+            await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+                auth: { apiKey: 'proxy-key' },
+                config: { baseUrl: 'http://10.0.0.5:8080' },
+            })
+            const [config] = (await ctx.get('/v1/ai-tools'))?.json()
+
+            const response = await ctx.post(`/v1/ai-tools/${config.id}`, { provider: AiToolProvider.TAVILY })
+
+            expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
+            const tools = await aiToolConfigService(app!.log).getEnabledTools({ platformId: ctx.platform.id })
+            expect(tools.webSearch).toMatchObject({ provider: AiToolProvider.SEARXNG, apiKey: 'proxy-key' })
+        })
+
         it('rejects a missing base URL', async () => {
             const response = await ctx.post('/v1/ai-tools', {
                 capability: AiToolCapability.WEB_SEARCH,
@@ -228,6 +245,23 @@ describe('AI Tools API', () => {
             expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
             expect(response?.json().params.message).toContain('search.formats')
             expect((await ctx.get('/v1/ai-tools'))?.json()).toHaveLength(0)
+        })
+    })
+
+    describe('switching between services with their own keys', () => {
+        it('needs a new key to switch from Firecrawl to Apify', async () => {
+            await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SCRAPING,
+                provider: AiToolProvider.FIRECRAWL,
+                auth: { apiKey: 'firecrawl-key' },
+            })
+            const [config] = (await ctx.get('/v1/ai-tools'))?.json()
+
+            const response = await ctx.post(`/v1/ai-tools/${config.id}`, { provider: AiToolProvider.APIFY })
+
+            expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
+            const tools = await aiToolConfigService(app!.log).getEnabledTools({ platformId: ctx.platform.id })
+            expect(tools.webScraping).toMatchObject({ provider: AiToolProvider.FIRECRAWL, apiKey: 'firecrawl-key' })
         })
     })
 

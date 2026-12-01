@@ -29,9 +29,17 @@ export class AiCapabilitiesPage extends BasePage {
     await expect(this.dialog()).toBeVisible();
   }
 
-  async chooseSearxng(): Promise<void> {
+  apiKeyInput(): Locator {
+    return this.dialog().getByTestId('ai-capability-api-key');
+  }
+
+  async chooseSource(name: string): Promise<void> {
     await this.dialog().getByTestId('ai-capability-source').click();
-    await this.page.getByRole('option', { name: 'SearXNG' }).click();
+    await this.page.getByRole('option', { name }).click();
+  }
+
+  async chooseSearxng(): Promise<void> {
+    await this.chooseSource('SearXNG');
     await expect(this.baseUrlInput()).toBeVisible();
   }
 

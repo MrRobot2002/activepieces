@@ -77,6 +77,22 @@ test.describe('AI capabilities: SearXNG web search', { tag: ['@feature:ai-capabi
     expect(writes()).toBe(1);
   });
 
+  test('switching the source drops a key typed for the other service', async ({ page, webSearchCapability }) => {
+    const capabilitiesPage = new AiCapabilitiesPage(page);
+    await capabilitiesPage.visit();
+    await capabilitiesPage.openWebSearch();
+    await capabilitiesPage.chooseSource('Tavily');
+    await capabilitiesPage.apiKeyInput().fill('e2e-tavily-key');
+
+    await capabilitiesPage.chooseSearxng();
+    await expect(capabilitiesPage.apiKeyInput()).toHaveValue('');
+    await capabilitiesPage.fillBaseUrl(webSearchCapability.searxngUrl);
+    const saved = await capabilitiesPage.save();
+    expect(saved.ok(), await saved.text()).toBe(true);
+    expect(saved.request().postDataJSON()).not.toHaveProperty('auth');
+    expect(await webSearchCapability.read()).toMatchObject({ provider: 'searxng', hasApiKey: false });
+  });
+
   test('a user who is not a platform admin cannot save a web search service', async ({ request, viewer, webSearchCapability }) => {
     expect(await e2eApi.callApiStatus({ request, session: viewer.session, method: 'GET', path: `/api/v1/projects/${viewer.session.projectId}` })).toBe(200);
 

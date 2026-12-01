@@ -297,6 +297,7 @@ function CapabilityForm({
                     onValueChange={(value) => {
                       field.onChange(value);
                       form.setValue('modelId', firstEmbeddingModel(value));
+                      form.setValue('apiKey', '');
                     }}
                   >
                     <FormControl>

@@ -68,8 +68,8 @@ export const aiToolConfigService = (log: FastifyBaseLogger) => ({
             const keepsSavedKey = config.provider === AiToolProvider.SEARXNG
             await assertSearxngSearches({ config: request.config ?? config.config, apiKey: request.auth?.apiKey ?? (keepsSavedKey ? await savedSearxngKey({ config }) : undefined) })
         }
-        const leavesProviderWithoutKey = provider !== AiToolProvider.AI_PROVIDER && provider !== AiToolProvider.SEARXNG && config.provider === AiToolProvider.AI_PROVIDER && isNil(request.auth)
-        if (leavesProviderWithoutKey) {
+        const switchesToKeyedServiceWithoutKey = provider !== config.provider && provider !== AiToolProvider.AI_PROVIDER && provider !== AiToolProvider.SEARXNG && isNil(request.auth)
+        if (switchesToKeyedServiceWithoutKey) {
             throw new ActivepiecesError({ code: ErrorCode.VALIDATION, params: { message: 'An API key is required for this service' } })
         }
         const dropsOtherServiceKey = provider === AiToolProvider.SEARXNG && config.provider !== AiToolProvider.SEARXNG && isNil(request.auth)
