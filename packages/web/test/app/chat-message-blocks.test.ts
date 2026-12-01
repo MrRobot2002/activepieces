@@ -4,6 +4,7 @@ import {
   buildMessageBlocks,
   countFailedReceipts,
   isCardGroupOpenByDefault,
+  isLiveThinking,
   OutcomeCardBlock,
 } from '@/app/routes/chat-with-ai/lib/message-blocks';
 import { ToolCallMeta } from '@/features/chat/lib/chat-store';
@@ -196,3 +197,46 @@ function skeletonPhase(blocks: ReturnType<typeof build>['blocks']) {
 function receipt(status: 'done' | 'failed'): ToolCallMeta {
   return { actionReceipt: { status } } as unknown as ToolCallMeta;
 }
+
+describe('isLiveThinking', () => {
+  it('shows live thinking while it is the last block of a streaming message', () => {
+    expect(
+      isLiveThinking({
+        blockIndex: 0,
+        blockCount: 1,
+        isStreaming: true,
+        isOpen: false,
+      }),
+    ).toBe(true);
+  });
+
+  it('stays one line once a card sits below it, so the card never moves', () => {
+    expect(
+      isLiveThinking({
+        blockIndex: 0,
+        blockCount: 2,
+        isStreaming: true,
+        isOpen: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('stays hidden when the user opened it or the message is done', () => {
+    expect(
+      isLiveThinking({
+        blockIndex: 0,
+        blockCount: 1,
+        isStreaming: true,
+        isOpen: true,
+      }),
+    ).toBe(false);
+    expect(
+      isLiveThinking({
+        blockIndex: 0,
+        blockCount: 1,
+        isStreaming: false,
+        isOpen: false,
+      }),
+    ).toBe(false);
+  });
+});

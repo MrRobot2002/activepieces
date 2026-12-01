@@ -33,6 +33,7 @@ import {
   countFailedReceipts,
   findShowingApprovalId,
   getLastThinkingSegment,
+  isLiveThinking,
   isCardGroupOpenByDefault,
   MessageBlock,
   OutcomeCardBlock,
@@ -346,15 +347,16 @@ function MessageBlocks({
               (step) => step.part.toolCallId !== approvalShowingId,
             );
             const lastThinkingStatus = lastSegment.thought;
-            // One stable identity per thought group: constant while a segment
-            // streams in more tools, changes on a new thought. When it changes
-            // (or the live phase ends) AnimatePresence swings the OLD group up
-            // into the title to hide it; the new group quietly fades in.
             const segmentKey =
               lastThinkingStatus ??
               lastSegmentToolSteps[0]?.part.toolCallId ??
               'segment';
-            const isLive = isMessageStreaming && !isAccordionOpen;
+            const isLive = isLiveThinking({
+              blockIndex: i,
+              blockCount: blocks.length,
+              isStreaming: isMessageStreaming,
+              isOpen: isAccordionOpen,
+            });
             const showLiveReasoning =
               isLive && block.trailingReasoningText.length > 0;
             const showLiveGroup =
@@ -383,13 +385,6 @@ function MessageBlocks({
                         opacity: 1,
                         transition: {
                           duration: MOTION.base,
-                          ease: MOTION.easeOut,
-                        },
-                      }}
-                      exit={{
-                        opacity: 0,
-                        transition: {
-                          duration: MOTION.fast,
                           ease: MOTION.easeOut,
                         },
                       }}

@@ -331,6 +331,20 @@ export function countFailedReceipts({
   ).length;
 }
 
+export function isLiveThinking({
+  blockIndex,
+  blockCount,
+  isStreaming,
+  isOpen,
+}: {
+  blockIndex: number;
+  blockCount: number;
+  isStreaming: boolean;
+  isOpen: boolean;
+}): boolean {
+  return isStreaming && !isOpen && blockIndex === blockCount - 1;
+}
+
 export function isCardGroupOpenByDefault({
   cards,
   toolCallMeta,
