@@ -4173,5 +4173,6 @@
   "Verify a domain to turn single sign-on on.": "Verify a domain to turn single sign-on on.",
   "Couldn't update single sign-on": "Couldn't update single sign-on",
   "Single sign-on setup saved. It stays off until you turn it on.": "Single sign-on setup saved. It stays off until you turn it on.",
-  "single sign-on settings": "single sign-on settings"
+  "single sign-on settings": "single sign-on settings",
+  "File": "File"
 }
