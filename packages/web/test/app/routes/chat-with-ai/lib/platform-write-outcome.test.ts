@@ -33,7 +33,7 @@ describe('platformWriteOutcome', () => {
     ['HTTP 404\n{"code":"NOT_FOUND","params":{}}', failed('NOT_FOUND')],
     ['HTTP 409\n{"code":"X","params":{"message":"Last"}}', failed('Last')],
     ['The user declined "POST /x".', STOPPED],
-    [`HTTP 403\n{"message":"${REFUSAL}"}`, null],
+    [`HTTP 403\n{"message":"${REFUSAL}"}`, { kind: 'refused' }],
     ["⏳ The user hasn't responded", null],
     ['Discovery-only run: not executed', null],
   ])('%s', (text, expected) => {
