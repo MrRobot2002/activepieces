@@ -9,6 +9,7 @@ import {
   AiToolProvider,
   CreateAiToolConfigRequest,
   formErrors,
+  SearxngToolConfig,
 } from '@activepieces/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { t } from 'i18next';
@@ -58,6 +59,7 @@ const formSchema = z.object({
   source: z.string().min(1, formErrors.required),
   apiKey: z.string(),
   modelId: z.string(),
+  baseUrl: z.string(),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -131,6 +133,7 @@ function CapabilityForm({
       ? AI_PROVIDER_CAPABILITIES[provider.provider].embeddingModels[0] ?? ''
       : '';
   };
+  const savedSearxng = SearxngToolConfig.safeParse(existingConfig?.config);
   const savedKeyProvider = existingConfig?.hasApiKey
     ? existingConfig.provider
     : undefined;
@@ -139,7 +142,20 @@ function CapabilityForm({
       formSchema.superRefine((values, ctx) => {
         const aiSource = aiProviders.some((p) => p.id === values.source);
         const keepsSavedKey = values.source === savedKeyProvider;
-        if (!aiSource && !keepsSavedKey && values.apiKey.length === 0) {
+        const searxng = values.source === AiToolProvider.SEARXNG;
+        if (searxng && !z.url().safeParse(values.baseUrl).success) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['baseUrl'],
+            message: 'Enter a valid URL',
+          });
+        }
+        if (
+          !aiSource &&
+          !searxng &&
+          !keepsSavedKey &&
+          values.apiKey.length === 0
+        ) {
           ctx.addIssue({
             code: 'custom',
             path: ['apiKey'],
@@ -162,9 +178,11 @@ function CapabilityForm({
       modelId:
         (existingChoice.success ? existingChoice.data.modelId : undefined) ??
         firstEmbeddingModel(defaultSource),
+      baseUrl: savedSearxng.success ? savedSearxng.data.baseUrl : '',
     },
   });
   const source = form.watch('source');
+  const isSearxng = source === AiToolProvider.SEARXNG;
   const selectedAiProvider = aiProviders.find((p) => p.id === source);
   const { data: models = [] } = aiProviderQueries.useConfigModels(
     needsModel && !isEmbeddings ? selectedAiProvider?.id : undefined,
@@ -216,6 +234,7 @@ function CapabilityForm({
     form.clearErrors('root.serverError');
     const reusesSavedKey =
       !isNil(existingConfig) &&
+      values.source !== AiToolProvider.SEARXNG &&
       values.source === savedKeyProvider &&
       values.apiKey.length === 0;
     if (reusesSavedKey) {
@@ -226,7 +245,12 @@ function CapabilityForm({
       ? {
           capability: capabilityInfo.capability,
           provider: z.enum(AiToolProvider).parse(values.source),
-          auth: { apiKey: values.apiKey },
+          ...(values.apiKey.length > 0
+            ? { auth: { apiKey: values.apiKey } }
+            : {}),
+          ...(values.source === AiToolProvider.SEARXNG
+            ? { config: { baseUrl: values.baseUrl } }
+            : {}),
           enabled: true,
         }
       : {
@@ -369,13 +393,35 @@ function CapabilityForm({
             </div>
           )}
 
+          {isSearxng && (
+            <FormField
+              control={form.control}
+              name="baseUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Base URL')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      autoComplete="off"
+                      placeholder="http://searxng.internal:8080"
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+
           {!selectedAiProvider && sourceCount > 0 && (
             <FormField
               control={form.control}
               name="apiKey"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('API Key')}</FormLabel>
+                  <FormLabel>
+                    {isSearxng ? t('API Key (optional)') : t('API Key')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -396,9 +442,11 @@ function CapabilityForm({
                       className="inline-flex items-center gap-1 text-xs text-gray-11 hover:underline"
                       {...adminControl(AdminControl.AI_API_KEY_LINK)}
                     >
-                      {t('Get a {provider} API key', {
-                        provider: selectedProvider.name,
-                      })}
+                      {isSearxng
+                        ? t('How to set up SearXNG')
+                        : t('Get a {provider} API key', {
+                            provider: selectedProvider.name,
+                          })}
                       <ExternalLink className="size-3" />
                     </a>
                   )}

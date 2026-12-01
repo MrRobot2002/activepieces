@@ -14,6 +14,7 @@ export enum AiToolProvider {
     FIRECRAWL = 'firecrawl',
     APIFY = 'apify',
     FAL = 'fal',
+    SEARXNG = 'searxng',
     AI_PROVIDER = 'ai_provider',
 }
 
@@ -70,7 +71,7 @@ export type UpdateAiToolConfigRequest = z.infer<typeof UpdateAiToolConfigRequest
 
 export const ResolvedAiTool = z.object({
     provider: z.enum(AiToolProvider),
-    apiKey: z.string(),
+    apiKey: z.string().optional(),
     config: AiToolProviderConfig.optional(),
 })
 export type ResolvedAiTool = z.infer<typeof ResolvedAiTool>
@@ -81,6 +82,11 @@ export const GetEnabledAiToolsResponse = z.object({
     imageGeneration: ResolvedAiTool.optional(),
 })
 export type GetEnabledAiToolsResponse = z.infer<typeof GetEnabledAiToolsResponse>
+
+export const SearxngToolConfig = z.object({
+    baseUrl: z.url(),
+})
+export type SearxngToolConfig = z.infer<typeof SearxngToolConfig>
 
 export type AiProviderToolChoices = {
     webSearch?: AiProviderToolConfig

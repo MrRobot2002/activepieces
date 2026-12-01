@@ -1,4 +1,5 @@
-import { AIProviderName } from '@activepieces/core-utils'
+import { ActivepiecesError, AIProviderName, ErrorCode } from '@activepieces/core-utils'
+import { webSearchApi } from '@activepieces/server-utils'
 import { AiToolCapability, AiToolProvider, DefaultProjectRole } from '@activepieces/shared'
 import { FastifyInstance } from 'fastify'
 import { StatusCodes } from 'http-status-codes'
@@ -140,6 +141,93 @@ describe('AI Tools API', () => {
             })
 
             expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
+        })
+    })
+
+    describe('SearXNG', () => {
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        it('saves without a key after a test search and resolves for chat', async () => {
+            const search = vi.spyOn(webSearchApi, 'search').mockResolvedValue({ results: [] })
+
+            const response = await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+                config: { baseUrl: 'http://10.0.0.5:8080' },
+            })
+
+            expect(response?.statusCode).toBe(StatusCodes.OK)
+            expect(search).toHaveBeenCalledOnce()
+            const listed = (await ctx.get('/v1/ai-tools'))?.json()
+            expect(listed[0]).toMatchObject({ provider: AiToolProvider.SEARXNG, hasApiKey: false })
+            const tools = await aiToolConfigService(app!.log).getEnabledTools({ platformId: ctx.platform.id })
+            expect(tools.webSearch).toEqual({ provider: AiToolProvider.SEARXNG, config: { baseUrl: 'http://10.0.0.5:8080' } })
+        })
+
+        it('keeps the saved key when the base URL changes without one', async () => {
+            const search = vi.spyOn(webSearchApi, 'search').mockResolvedValue({ results: [] })
+            await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+                auth: { apiKey: 'proxy-key' },
+                config: { baseUrl: 'http://10.0.0.5:8080' },
+            })
+
+            await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+                config: { baseUrl: 'http://10.0.0.6:8080' },
+            })
+
+            expect(search.mock.calls[1][0].tool.apiKey).toBe('proxy-key')
+            const tools = await aiToolConfigService(app!.log).getEnabledTools({ platformId: ctx.platform.id })
+            expect(tools.webSearch?.apiKey).toBe('proxy-key')
+        })
+
+        it('does not send a Tavily key to SearXNG when switching services', async () => {
+            const search = vi.spyOn(webSearchApi, 'search').mockResolvedValue({ results: [] })
+            const saved = await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.TAVILY,
+                auth: { apiKey: 'tavily-key' },
+            })
+            expect(saved?.statusCode).toBe(StatusCodes.OK)
+            const [config] = (await ctx.get('/v1/ai-tools'))?.json()
+
+            const response = await ctx.post(`/v1/ai-tools/${config.id}`, {
+                provider: AiToolProvider.SEARXNG,
+                config: { baseUrl: 'http://10.0.0.5:8080' },
+            })
+
+            expect(response?.statusCode).toBe(StatusCodes.OK)
+            expect(search.mock.calls[0][0].tool.apiKey).toBeUndefined()
+            const tools = await aiToolConfigService(app!.log).getEnabledTools({ platformId: ctx.platform.id })
+            expect(tools.webSearch?.apiKey).toBeUndefined()
+        })
+
+        it('rejects a missing base URL', async () => {
+            const response = await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+            })
+
+            expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
+        })
+
+        it('shows why the test search failed and saves nothing', async () => {
+            vi.spyOn(webSearchApi, 'search').mockRejectedValue(new ActivepiecesError({ code: ErrorCode.VALIDATION, params: { message: 'Turn on json under search.formats' } }))
+
+            const response = await ctx.post('/v1/ai-tools', {
+                capability: AiToolCapability.WEB_SEARCH,
+                provider: AiToolProvider.SEARXNG,
+                config: { baseUrl: 'http://10.0.0.5:8080' },
+            })
+
+            expect(response?.statusCode).toBe(StatusCodes.CONFLICT)
+            expect(response?.json().params.message).toContain('search.formats')
+            expect((await ctx.get('/v1/ai-tools'))?.json()).toHaveLength(0)
         })
     })
 

@@ -1,6 +1,6 @@
 import { ActivepiecesError, AIProviderName, apId, ErrorCode, isNil, PlatformId, spreadIfDefined } from '@activepieces/core-utils'
-import { aiUtils } from '@activepieces/server-utils'
-import { AI_PROVIDER_CAPABILITIES, AIProviderModelType, AiProviderToolChoices, AiProviderToolConfig, AiToolAuthConfig, AiToolCapability, AiToolConfigWithoutSensitiveData, AiToolProvider, AiToolProviderConfig, CreateAiToolConfigRequest, GetEnabledAiToolsResponse, ResolvedAiTool, UpdateAiToolConfigRequest } from '@activepieces/shared'
+import { aiUtils, webSearchApi } from '@activepieces/server-utils'
+import { AI_PROVIDER_CAPABILITIES, AIProviderModelType, AiProviderToolChoices, AiProviderToolConfig, AiToolAuthConfig, AiToolCapability, AiToolConfigWithoutSensitiveData, AiToolProvider, AiToolProviderConfig, CreateAiToolConfigRequest, GetEnabledAiToolsResponse, ResolvedAiTool, SearxngToolConfig, UpdateAiToolConfigRequest } from '@activepieces/shared'
 import { FastifyBaseLogger } from 'fastify'
 import { EntityManager } from 'typeorm'
 import { repoFactory } from '../core/db/repo-factory'
@@ -17,7 +17,7 @@ const aiToolConfigRepo = repoFactory<AiToolConfigSchema>(AiToolConfigEntity)
 export const aiToolConfigService = (log: FastifyBaseLogger) => ({
     async list(platformId: PlatformId): Promise<AiToolConfigWithoutSensitiveData[]> {
         const configs = await aiToolConfigRepo().findBy({ platformId })
-        return configs.map(toWithoutSensitiveData)
+        return Promise.all(configs.map(toWithoutSensitiveData))
     },
 
     async upsert(platformId: PlatformId, request: CreateAiToolConfigRequest): Promise<void> {
@@ -26,10 +26,14 @@ export const aiToolConfigService = (log: FastifyBaseLogger) => ({
         if (request.provider === AiToolProvider.AI_PROVIDER) {
             await assertProviderChoice({ platformId, capability: request.capability, config: request.config, log })
         }
+        else if (request.provider === AiToolProvider.SEARXNG) {
+            await assertSearxngSearches({ config: request.config, apiKey: request.auth?.apiKey ?? await savedSearxngKey({ config: existing }) })
+        }
         else if (isNil(request.auth)) {
             throw new ActivepiecesError({ code: ErrorCode.VALIDATION, params: { message: 'An API key is required for this service' } })
         }
-        const encryptedAuth = await encryptUtils.encryptObject(request.auth ?? {})
+        const keptSearxngAuth = request.provider === AiToolProvider.SEARXNG && isNil(request.auth) && existing?.provider === AiToolProvider.SEARXNG ? existing.auth : undefined
+        const encryptedAuth = keptSearxngAuth ?? await encryptUtils.encryptObject(request.auth ?? {})
         await saveUnderPlatformLock({
             platformId,
             capability: request.capability,
@@ -59,11 +63,17 @@ export const aiToolConfigService = (log: FastifyBaseLogger) => ({
         if (provider === AiToolProvider.AI_PROVIDER && (!isNil(request.provider) || !isNil(request.config))) {
             await assertProviderChoice({ platformId, capability: config.capability, config: request.config ?? config.config, log })
         }
-        const leavesProviderWithoutKey = config.provider === AiToolProvider.AI_PROVIDER && provider !== AiToolProvider.AI_PROVIDER && isNil(request.auth)
+        const changesSearxngSetup = provider === AiToolProvider.SEARXNG && (!isNil(request.provider) || !isNil(request.config) || !isNil(request.auth))
+        if (changesSearxngSetup) {
+            const keepsSavedKey = config.provider === AiToolProvider.SEARXNG
+            await assertSearxngSearches({ config: request.config ?? config.config, apiKey: request.auth?.apiKey ?? (keepsSavedKey ? await savedSearxngKey({ config }) : undefined) })
+        }
+        const leavesProviderWithoutKey = provider !== AiToolProvider.AI_PROVIDER && provider !== AiToolProvider.SEARXNG && config.provider === AiToolProvider.AI_PROVIDER && isNil(request.auth)
         if (leavesProviderWithoutKey) {
             throw new ActivepiecesError({ code: ErrorCode.VALIDATION, params: { message: 'An API key is required for this service' } })
         }
-        const encryptedAuth = !isNil(request.auth) ? await encryptUtils.encryptObject(request.auth) : undefined
+        const dropsOtherServiceKey = provider === AiToolProvider.SEARXNG && config.provider !== AiToolProvider.SEARXNG && isNil(request.auth)
+        const encryptedAuth = !isNil(request.auth) || dropsOtherServiceKey ? await encryptUtils.encryptObject(request.auth ?? {}) : undefined
         await saveUnderPlatformLock({
             platformId,
             capability: config.capability,
@@ -163,28 +173,55 @@ async function providerCovers({ platformId, capability, aiProvider, modelId, log
     return models.some((model) => model.id === modelId && model.type === AIProviderModelType.IMAGE)
 }
 
-function toWithoutSensitiveData(config: AiToolConfigSchema): AiToolConfigWithoutSensitiveData {
+async function assertSearxngSearches({ config, apiKey }: { config: AiToolProviderConfig | null | undefined, apiKey: string | undefined }): Promise<void> {
+    if (!SearxngToolConfig.safeParse(config).success) {
+        throw new ActivepiecesError({ code: ErrorCode.VALIDATION, params: { message: 'SearXNG needs a valid base URL' } })
+    }
+    await webSearchApi.search({
+        tool: { provider: AiToolProvider.SEARXNG, ...spreadIfDefined('apiKey', apiKey), ...spreadIfDefined('config', config ?? undefined) },
+        query: SEARXNG_TEST_QUERY,
+        maxResults: 1,
+        timeoutMs: SEARXNG_TEST_TIMEOUT_MS,
+    })
+}
+
+async function savedSearxngKey({ config }: { config: AiToolConfigSchema | null }): Promise<string | undefined> {
+    if (config?.provider !== AiToolProvider.SEARXNG) {
+        return undefined
+    }
+    const auth = await encryptUtils.decryptObject<Partial<AiToolAuthConfig>>(config.auth)
+    return isNil(auth?.apiKey) || auth.apiKey === '' ? undefined : auth.apiKey
+}
+
+async function toWithoutSensitiveData(config: AiToolConfigSchema): Promise<AiToolConfigWithoutSensitiveData> {
+    const hasApiKey = config.provider === AiToolProvider.SEARXNG
+        ? !isNil(await savedSearxngKey({ config }))
+        : config.provider !== AiToolProvider.AI_PROVIDER && !isNil(config.auth)
     return {
         id: config.id,
         capability: config.capability,
         provider: config.provider,
         config: config.config,
         enabled: config.enabled,
-        hasApiKey: config.provider !== AiToolProvider.AI_PROVIDER && !isNil(config.auth),
+        hasApiKey,
     }
 }
 
 async function toResolvedTool(config: AiToolConfigSchema): Promise<ResolvedAiTool | null> {
-    const auth = await encryptUtils.decryptObject<AiToolAuthConfig>(config.auth)
-    if (isNil(auth?.apiKey) || auth.apiKey === '') {
+    const auth = await encryptUtils.decryptObject<Partial<AiToolAuthConfig>>(config.auth)
+    const hasKey = !isNil(auth?.apiKey) && auth.apiKey !== ''
+    if (!hasKey && config.provider !== AiToolProvider.SEARXNG) {
         return null
     }
     return {
         provider: config.provider,
-        apiKey: auth.apiKey,
+        ...spreadIfDefined('apiKey', hasKey ? auth?.apiKey : undefined),
         ...spreadIfDefined('config', config.config ?? undefined),
     }
 }
+
+const SEARXNG_TEST_QUERY = 'activepieces'
+const SEARXNG_TEST_TIMEOUT_MS = 15_000
 
 const CHOICE_KEY_BY_CAPABILITY: Partial<Record<AiToolCapability, keyof AiProviderToolChoices>> = {
     [AiToolCapability.WEB_SEARCH]: 'webSearch',

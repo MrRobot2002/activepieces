@@ -1,5 +1,5 @@
-import { ActivepiecesAiBilling, isNil, isObject, spreadIfDefined, tryCatch, tryCatchSync } from '@activepieces/core-utils'
-import { safeHttp, WebSearchResult } from '@activepieces/server-utils'
+import { ActivepiecesAiBilling, ActivepiecesError, ErrorCode, isNil, isObject, spreadIfDefined, tryCatch, tryCatchSync } from '@activepieces/core-utils'
+import { safeHttp, webSearchApi, WebSearchResult } from '@activepieces/server-utils'
 import { AiProviderCredentials, SaveAgentFileResponse } from '@activepieces/shared'
 import { tool, ToolExecutionOptions, ToolSet } from 'ai'
 import { stripHtml } from 'string-strip-html'
@@ -107,34 +107,11 @@ export function createSearchTools({ webSearch, taintState }: { webSearch: Resolv
                     toolName: 'ap_web_search',
                     timeoutMs: SEARCH_TIMEOUT_MS + 5_000,
                     fn: async (signal) => {
-                        const { data: response, error } = await tryCatch(() => safeHttp.axios.post('https://api.tavily.com/search', {
-                            query: toolInput.query,
-                            max_results: MAX_SEARCH_RESULTS,
-                            include_answer: true,
-                            search_depth: 'basic',
-                        }, {
-                            signal,
-                            timeout: SEARCH_TIMEOUT_MS,
-                            headers: { Authorization: `Bearer ${webSearch.apiKey}`, 'Content-Type': 'application/json' },
-                        }))
+                        const { data: searched, error } = await tryCatch(() => webSearchApi.search({ tool: webSearch, query: toolInput.query, maxResults: MAX_SEARCH_RESULTS, timeoutMs: SEARCH_TIMEOUT_MS, signal }))
                         if (error) {
-                            return { content: [{ type: 'text', text: `Web search failed: ${error instanceof Error ? error.message : String(error)}` }] }
+                            return { content: [{ type: 'text', text: `Web search failed: ${describeSearchError(error)}` }] }
                         }
-                        const body = isObject(response.data) ? response.data : {}
-                        const rawResults = Array.isArray(body['results']) ? body['results'] : []
-                        const results = rawResults.map((r) => {
-                            const item = isObject(r) ? r : {}
-                            return {
-                                title: typeof item['title'] === 'string' ? item['title'] : '',
-                                url: typeof item['url'] === 'string' ? item['url'] : '',
-                                content: typeof item['content'] === 'string' ? item['content'] : '',
-                            }
-                        })
-                        return truncateLargeResult({
-                            query: toolInput.query,
-                            answer: typeof body['answer'] === 'string' ? body['answer'] : undefined,
-                            results,
-                        })
+                        return truncateLargeResult({ query: toolInput.query, answer: searched.answer, results: searched.results })
                     },
                 })
             },
@@ -183,8 +160,8 @@ export function createScrapeTools({ scraping, taintState }: { scraping: Resolved
                     timeoutMs: SCRAPE_TIMEOUT_MS + 5_000,
                     fn: async (signal) => {
                         const { data: scraped, error } = await tryCatch(() => scraping.provider === 'apify'
-                            ? scrapeWithApify({ url: toolInput.url, apiKey: scraping.apiKey, signal })
-                            : scrapeWithFirecrawl({ url: toolInput.url, apiKey: scraping.apiKey, signal }))
+                            ? scrapeWithApify({ url: toolInput.url, apiKey: scraping.apiKey ?? '', signal })
+                            : scrapeWithFirecrawl({ url: toolInput.url, apiKey: scraping.apiKey ?? '', signal }))
                         if (error) {
                             return { content: [{ type: 'text', text: `Failed to scrape ${toolInput.url}: ${error instanceof Error ? error.message : String(error)}` }] }
                         }
@@ -407,6 +384,13 @@ async function generateImageWithFal({ modelId, imageSize, prompt, apiKey, signal
         mediaType,
         extension: extensionOf(mediaType),
     }
+}
+
+function describeSearchError(error: unknown): string {
+    if (error instanceof ActivepiecesError && error.error.code === ErrorCode.VALIDATION) {
+        return error.error.params.message
+    }
+    return error instanceof Error ? error.message : String(error)
 }
 
 type ImageRequest = { prompt: string, style: ImageStyle, aspectRatio: ImageAspect, inputImages: ResolvedAiFile[], signal: AbortSignal }

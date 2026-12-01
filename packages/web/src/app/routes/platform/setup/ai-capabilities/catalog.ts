@@ -35,6 +35,13 @@ export const AI_TOOL_CATALOG: AiToolCapabilityInfo[] = [
         signupUrl: 'https://app.tavily.com',
         logoUrl: 'https://cdn.activepieces.com/pieces/tavily.jpg',
       },
+      {
+        id: AiToolProvider.SEARXNG,
+        name: 'SearXNG',
+        description: t('Your own self-hosted metasearch engine.'),
+        signupUrl: 'https://docs.searxng.org/admin/installation.html',
+        logoUrl: 'https://cdn.activepieces.com/pieces/searxng.png',
+      },
     ],
   },
   {

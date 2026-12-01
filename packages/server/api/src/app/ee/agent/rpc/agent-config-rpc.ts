@@ -119,9 +119,8 @@ export const agentConfigRpc = (log: FastifyBaseLogger) => ({
         const emailEnabled = actingRun && carriesChatContext && smtpEmailSender(log).isSmtpConfigured()
         const agentsAvailable = actingRun && agentsSurfaceOn
         const fetchAvailable = !dryRun
-        // Tavily takes precedence over native LLM search; native is only the no-Tavily fallback.
-        const tavilySearchAvailable = !isNil(aiTools.webSearch)
-        const webSearchAvailable = fetchAvailable && (tavilySearchAvailable || aiUtils.supportsWebSearch((chosen.search?.credentials ?? providerConfig).provider))
+        const searchToolConfigured = !isNil(aiTools.webSearch)
+        const webSearchAvailable = fetchAvailable && (searchToolConfigured || aiUtils.supportsWebSearch((chosen.search?.credentials ?? providerConfig).provider))
         const generatesImagesOnProvider = actingRun && isNil(aiTools.imageGeneration)
         const imageModelId = !generatesImagesOnProvider
             ? undefined
