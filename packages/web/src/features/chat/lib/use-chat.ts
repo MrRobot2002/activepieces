@@ -866,7 +866,7 @@ export function useAgentChat({
           type: 'error',
           message: `File "${oversized.name}" exceeds 10 MB limit`,
         });
-        return;
+        return false;
       }
       const gen = sessionGenRef.current;
       const isStale = () => gen !== sessionGenRef.current;
