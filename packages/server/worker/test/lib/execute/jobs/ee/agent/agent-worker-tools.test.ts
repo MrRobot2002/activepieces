@@ -1068,6 +1068,24 @@ describe('buildPlanSync', () => {
             expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined])
         })
 
+        it('is dropped for the trigger only when the trigger is updated', () => {
+            const previous = built(twinsOf([{ name: 'trigger', problem: 'Choose a Gmail connection for this step' }, { name: 'step_1', problem: 'Fill in Body' }]))
+            const next = built(twinsOf([{ name: 'trigger' }, { name: 'step_1' }]))
+
+            const kept = buildPlanSync.keepProblems({ previous, built: next, editedStepName: 'trigger' })
+
+            expect(kept.steps.map((step) => step.problem)).toEqual([undefined, 'Fill in Body'])
+        })
+
+        it('treats the first step as the trigger when ap_update_trigger comes back', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: twinsOf([{ name: 'trigger', problem: 'Choose a Gmail connection for this step' }, { name: 'step_1', problem: 'Fill in Body' }]) })
+            onFlowToolResult({ toolName: 'ap_update_trigger', result: twinsOf([{ name: 'trigger' }, { name: 'step_1' }]) })
+
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, undefined])
+        })
+
         it('is not kept after ap_apply_flow_operations, which sends its own text', async () => {
             const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
 
