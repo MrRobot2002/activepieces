@@ -2,7 +2,6 @@ import { ActionPreviewEvent } from '@activepieces/shared';
 import { t } from 'i18next';
 import { useCallback, useId, useRef, useState } from 'react';
 
-import { TextWithTooltip } from '@/components/custom/text-with-tooltip';
 import { Button } from '@/components/ui/button';
 import { piecesHooks } from '@/features/pieces/hooks/pieces-hooks';
 import { cn } from '@/lib/utils';
@@ -20,7 +19,7 @@ import { KeyValueWell } from './chat-ui/value-well';
 
 export function ActionPreviewCard(props: ActionPreviewCardProps) {
   return (
-    <CardEnter animate>
+    <CardEnter>
       <ActionPreviewBody {...props} />
     </CardEnter>
   );
@@ -90,7 +89,10 @@ function ActionPreviewBody({
             <BatchTable samples={samples} open={showAll} contentId={tableId} />
           )
         : entries.length > 0 && (
-            <KeyValueWell entries={entries} className="max-h-[50vh]" />
+            <KeyValueWell
+              entries={entries}
+              className="max-h-[min(50vh,24rem)]"
+            />
           )}
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-1">
@@ -137,9 +139,7 @@ function ActionPreviewBody({
             onClick={() => submit(onRun)}
             type="button"
           >
-            <TextWithTooltip tooltipMessage={approveText}>
-              <span className="block min-w-0">{approveText}</span>
-            </TextWithTooltip>
+            {approveText}
           </Button>
         </div>
       </div>
@@ -163,6 +163,7 @@ function BatchTable({ samples, open, contentId }: BatchTableProps) {
       );
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(table);
     return () => observer.disconnect();
@@ -177,57 +178,92 @@ function BatchTable({ samples, open, contentId }: BatchTableProps) {
       : undefined;
 
   return (
-    <div
-      ref={measureRef}
-      id={contentId}
-      tabIndex={open ? 0 : undefined}
-      className={cn(
-        'overflow-x-hidden rounded-lg border border-gray-4 transition-[max-height] duration-(--dur-move) ease-(--ease-ap-out) outline-none focus-visible:ring-1 focus-visible:ring-gray-8 motion-reduce:transition-none',
-        open ? 'overflow-y-auto' : 'overflow-y-hidden',
-      )}
-      style={{ maxHeight }}
-    >
-      <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
-        <colgroup>
-          {columns.map((column, i) => (
-            <col key={column} style={{ width: COLUMN_WIDTHS[i] }} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th
-                key={column}
-                scope="col"
-                className="sticky top-0 z-10 truncate bg-gray-2 px-3 py-2.5 text-start text-[13px] leading-5 font-medium text-gray-11"
-              >
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {samples.map((row, rowIndex) => (
-            <tr key={rowIndex}>
-              {columns.map((column) => {
-                const text = cellText(row[column]);
-                return (
-                  <td
-                    key={column}
-                    className="border-t border-gray-4 px-3 py-2.5 text-gray-12"
-                  >
-                    <TextWithTooltip tooltipMessage={text}>
-                      <div className="truncate">{text}</div>
-                    </TextWithTooltip>
-                  </td>
-                );
-              })}
+    <div className="@container">
+      <div
+        ref={measureRef}
+        id={contentId}
+        role="region"
+        aria-label={t('Batch items')}
+        tabIndex={open ? 0 : undefined}
+        className={cn(
+          'overflow-x-hidden rounded-lg border border-gray-4 transition-[max-height] duration-(--dur-move) ease-(--ease-ap-out) outline-none focus-visible:ring-1 focus-visible:ring-gray-8 motion-reduce:transition-none',
+          open ? 'overflow-y-auto' : 'overflow-y-hidden',
+        )}
+        style={{ maxHeight }}
+      >
+        <table
+          aria-label={t('Items to approve')}
+          className="w-full table-fixed border-separate border-spacing-0 text-sm"
+        >
+          <thead>
+            <tr>
+              {columns.map((column, i) => (
+                <th
+                  key={column}
+                  scope="col"
+                  className={cn(
+                    'sticky top-0 z-10 bg-gray-2 px-3 py-2.5 text-start text-[13px] leading-5 font-medium text-gray-11',
+                    columnClass(i),
+                  )}
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate">{column}</span>
+                    <HiddenFieldsHint columnIndex={i} total={columns.length} />
+                  </div>
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {samples.map((row, rowIndex) => (
+              <tr
+                key={rowIndex}
+                inert={!open && rowIndex >= COLLAPSED_ROWS ? true : undefined}
+              >
+                {columns.map((column, i) => {
+                  const text = cellText(row[column]);
+                  return (
+                    <td
+                      key={column}
+                      className={cn(
+                        'border-t border-gray-4 px-3 py-2.5 text-gray-12',
+                        columnClass(i),
+                      )}
+                    >
+                      <div className="truncate" title={text}>
+                        {text}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
+}
+
+function HiddenFieldsHint({ columnIndex, total }: HiddenFieldsHintProps) {
+  const tier = HINT_TIERS[columnIndex];
+  if (!tier) return null;
+  const hidden = total - tier.visible;
+  if (hidden <= 0) return null;
+  return (
+    <span
+      className={cn(
+        'shrink-0 text-xs font-normal whitespace-nowrap text-gray-9',
+        tier.className,
+      )}
+    >
+      {t('+{count, plural, =1 {1 field} other {# fields}}', { count: hidden })}
+    </span>
+  );
+}
+
+function columnClass(index: number): string {
+  return COLUMN_CLASSES[index] ?? 'hidden';
 }
 
 function measureTable(table: HTMLTableElement): TableHeights {
@@ -246,10 +282,12 @@ function measureTable(table: HTMLTableElement): TableHeights {
 
 function approveLabel(preview: ActionPreviewEvent): string {
   const title = preview.actionDisplayName;
+  const firstWord = title.split(' ')[0]?.toLowerCase() ?? '';
   const isShortVerb =
     Boolean(preview.pieceName) &&
     title.length <= MAX_VERB_LENGTH &&
-    !/[_:—]/.test(title);
+    !/[_:—]/.test(title) &&
+    APPROVE_VERBS.has(firstWord);
   return isShortVerb ? title : t('Run');
 }
 
@@ -270,12 +308,48 @@ function cellText(value: unknown): string {
 
 const COLLAPSED_ROWS = 3;
 const MAX_VERB_LENGTH = 24;
+const APPROVE_VERBS = new Set([
+  'add',
+  'append',
+  'archive',
+  'assign',
+  'book',
+  'cancel',
+  'close',
+  'comment',
+  'copy',
+  'create',
+  'delete',
+  'download',
+  'duplicate',
+  'invite',
+  'label',
+  'move',
+  'post',
+  'publish',
+  'remove',
+  'rename',
+  'reply',
+  'schedule',
+  'send',
+  'share',
+  'tag',
+  'update',
+  'upload',
+]);
 const OPENED_ROWS = 6;
 const BORDER_HEIGHT = 2;
-const COLUMN_WIDTHS = [
-  'min(220px, 45%)',
-  'min(110px, 27.5%)',
-  'min(110px, 27.5%)',
+const COLUMN_CLASSES = [
+  'w-[55%] @min-[480px]:w-[220px]',
+  '@min-[480px]:w-[110px]',
+  'hidden @min-[480px]:table-cell @min-[480px]:w-[110px]',
+  'hidden @min-[640px]:table-cell',
+];
+const HINT_TIERS: Array<{ visible: number; className: string } | undefined> = [
+  undefined,
+  { visible: 2, className: '@min-[480px]:hidden' },
+  { visible: 3, className: 'hidden @min-[480px]:inline @min-[640px]:hidden' },
+  { visible: 4, className: 'hidden @min-[640px]:inline' },
 ];
 
 type ActionPreviewCardProps = {
@@ -291,3 +365,5 @@ type BatchTableProps = {
 };
 
 type TableHeights = { folded: number; opened: number };
+
+type HiddenFieldsHintProps = { columnIndex: number; total: number };

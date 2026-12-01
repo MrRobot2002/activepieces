@@ -3,15 +3,11 @@ import { ReactNode } from 'react';
 
 import { MOTION } from '@/features/workspace/lib/chat-layout';
 
-export function CardEnter({ animate, children }: CardEnterProps) {
+export function CardEnter({ children }: CardEnterProps) {
   const reduced = useReducedMotion();
   return (
     <motion.div
-      initial={
-        animate
-          ? { opacity: 0, y: reduced ? 0 : 4, scale: reduced ? 1 : 0.98 }
-          : false
-      }
+      initial={{ opacity: 0, y: reduced ? 0 : 4, scale: reduced ? 1 : 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: MOTION.base, ease: MOTION.easeOut }}
     >
@@ -21,6 +17,5 @@ export function CardEnter({ animate, children }: CardEnterProps) {
 }
 
 type CardEnterProps = {
-  animate: boolean;
   children: ReactNode;
 };

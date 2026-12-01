@@ -24,35 +24,33 @@ export function StatusCardHeader({
   titleText,
   meta,
   trailing,
-  inline,
 }: StatusCardHeaderProps) {
-  const Box = inline ? 'span' : 'div';
   const titleTooltip = titleText ?? (typeof title === 'string' ? title : null);
   const metaTooltip = typeof meta === 'string' ? meta : null;
   return (
-    <Box className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3">
       {tile}
-      <Box className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {titleTooltip === null ? (
-          <Box className={TITLE_CLASS}>{title}</Box>
+          <div className={TITLE_CLASS}>{title}</div>
         ) : (
           <TextWithTooltip tooltipMessage={titleTooltip}>
-            <Box className={TITLE_CLASS}>{title}</Box>
+            <div className={TITLE_CLASS}>{title}</div>
           </TextWithTooltip>
         )}
         {meta &&
           (metaTooltip === null ? (
-            <Box className={META_CLASS}>{meta}</Box>
+            <div className={META_CLASS}>{meta}</div>
           ) : (
             <TextWithTooltip tooltipMessage={metaTooltip}>
-              <Box className={META_CLASS}>{meta}</Box>
+              <div className={META_CLASS}>{meta}</div>
             </TextWithTooltip>
           ))}
-      </Box>
+      </div>
       {trailing && (
-        <Box className="flex shrink-0 items-center gap-3">{trailing}</Box>
+        <div className="flex shrink-0 items-center gap-3">{trailing}</div>
       )}
-    </Box>
+    </div>
   );
 }
 
@@ -99,7 +97,6 @@ type StatusCardHeaderProps = {
   titleText?: string;
   meta?: ReactNode;
   trailing?: ReactNode;
-  inline?: boolean;
 };
 
 type StatusCardTileProps =

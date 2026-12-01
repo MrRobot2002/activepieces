@@ -28,7 +28,6 @@ import {
 function colorsOf(status: Status): StatusColors {
   switch (status) {
     case FlowRunStatus.SUCCEEDED:
-    case ChatStatus.DONE:
     case StepOutputStatus.SUCCEEDED:
     case StepOutputStatus.STOPPED:
     case AgentConversationStatus.IDLE:

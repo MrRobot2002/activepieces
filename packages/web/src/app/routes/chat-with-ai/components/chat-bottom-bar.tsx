@@ -100,7 +100,7 @@ export function ChatBottomBar({
       label: t('Skipped running {name}', {
         name: pendingActionPreview.actionDisplayName,
       }),
-      run: () => rejectGate(toolCallId),
+      run: () => rejectGate(toolCallId, { restoreOnFailure: false }),
       blocked: false,
     };
     activeCard = (

@@ -1053,7 +1053,6 @@
   "Ask, build, or run a task...": "Ask, build, or run a task...",
   "{actionDisplayName} · {count, plural, =1 {1 item} other {# items}}": "{actionDisplayName} · {count, plural, =1 {1 item} other {# items}}",
   "Asked by {taskTitle}": "Asked by {taskTitle}",
-  "Using: {connectionLabel}": "Using: {connectionLabel}",
   "Hide output": "Hide output",
   "Show output": "Show output",
   "Action completed": "Action completed",
@@ -4177,5 +4176,11 @@
   "File": "File",
   "Show all": "Show all",
   "Show more": "Show more",
-  "{shown} of {total} items": "{shown} of {total} items"
+  "{shown} of {total} items": "{shown} of {total} items",
+  "Batch items": "Batch items",
+  "Items to approve": "Items to approve",
+  "+{count, plural, =1 {1 field} other {# fields}}": "+{count, plural, =1 {1 field} other {# fields}}",
+  "Show preview": "Show preview",
+  "Hide preview": "Hide preview",
+  "Couldn't send your decision. Try again.": "Couldn't send your decision. Try again."
 }

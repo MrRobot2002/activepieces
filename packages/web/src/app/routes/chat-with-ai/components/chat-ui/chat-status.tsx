@@ -32,7 +32,7 @@ export function ChatStatusText({ status, children }: ChatStatusTextProps) {
     <span
       className={cn(
         'flex shrink-0 items-center gap-1.5',
-        children === undefined && 'min-w-17',
+        children === undefined && 'min-w-19',
       )}
     >
       <ChatStatusIcon status={status} />
@@ -82,20 +82,6 @@ function StatusGlyph({ status }: { status: ChatStatus }) {
             strokeWidth="1.75"
           />
           <circle cx="8" cy="8" r="2.5" fill="currentColor" />
-        </>
-      );
-    case ChatStatus.DONE:
-      return (
-        <>
-          <circle cx="8" cy="8" r="7" fill="currentColor" />
-          <path
-            d="M4.9 8.3l2.2 2.2 4-4.4"
-            fill="none"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="stroke-white"
-          />
         </>
       );
     case ChatStatus.FAILED:

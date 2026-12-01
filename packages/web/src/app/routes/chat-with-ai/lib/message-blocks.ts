@@ -35,6 +35,7 @@ export function buildMessageBlocks({
   const sources: SourceItem[] = [];
   const seenSourceKeys = new Set<string>();
   const startedBuildIds = new Set<string>();
+  const approvalShowingId = findShowingApprovalId({ parts, toolCallMeta });
 
   function addSource(source: SourceItem) {
     const dedupeKey = source.href ?? source.key;
@@ -128,7 +129,7 @@ export function buildMessageBlocks({
       cardKind &&
       !finishedWithoutCard &&
       !toolCallMeta[toolCallId]?.batchProgress &&
-      !toolCallMeta[toolCallId]?.actionPreview
+      toolCallId !== approvalShowingId
     ) {
       const state = p.state;
       const phase: CardSkeletonPhase =
@@ -274,6 +275,27 @@ export function buildMessageBlocks({
     hasContent: hasText,
     sources,
   };
+}
+
+export function findShowingApprovalId({
+  parts,
+  toolCallMeta,
+}: {
+  parts: ChatUIMessage['parts'];
+  toolCallMeta: Record<string, ToolCallMeta>;
+}): string | undefined {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (
+      !chatPartUtils.isAnyToolPart(part) ||
+      part.state !== 'input-available'
+    ) {
+      continue;
+    }
+    const toolCallId = chatPartUtils.getToolCallId(part);
+    if (toolCallMeta[toolCallId]?.actionPreview) return toolCallId;
+  }
+  return undefined;
 }
 
 function taskRows({

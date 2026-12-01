@@ -21,39 +21,6 @@ export function KeyValueWell({ entries, className }: KeyValueWellProps) {
   );
 }
 
-export function TextWell({ text, className }: TextWellProps) {
-  const [expanded, setExpanded] = useState(false);
-  const { overflowing, ref } = useOverflow(!expanded);
-  const id = useId();
-  return (
-    <div
-      className={cn(
-        'min-w-0 overflow-y-auto rounded-lg border border-gray-4 bg-gray-2 px-3 py-2.5',
-        className,
-      )}
-    >
-      <p
-        ref={ref}
-        id={id}
-        className={cn(
-          'break-words text-sm leading-5.5 text-gray-12',
-          !expanded && 'line-clamp-6',
-        )}
-      >
-        {text}
-      </p>
-      {(overflowing || expanded) && (
-        <ToggleButton
-          expanded={expanded}
-          controls={id}
-          onToggle={() => setExpanded((open) => !open)}
-          className="mt-1"
-        />
-      )}
-    </div>
-  );
-}
-
 function ValueRow({ label, value }: { label: string; value: unknown }) {
   const text = formatValue(value);
   const structured = typeof value === 'object' && value !== null;
@@ -91,8 +58,9 @@ function ValueRow({ label, value }: { label: string; value: unknown }) {
               </div>
             )
           )}
-          {!structured && (overflowing || expanded) && (
+          {!structured && (overflowing || expanded || html) && (
             <ToggleButton
+              preview={html}
               expanded={expanded}
               controls={id}
               onToggle={() => setExpanded((open) => !open)}
@@ -113,8 +81,10 @@ function ToggleButton({
   expanded,
   controls,
   onToggle,
+  preview,
   className,
 }: {
+  preview?: boolean;
   expanded: boolean;
   controls: string;
   onToggle: () => void;
@@ -131,7 +101,13 @@ function ToggleButton({
         className,
       )}
     >
-      {expanded ? t('Show less') : t('Show more')}
+      {preview
+        ? expanded
+          ? t('Hide preview')
+          : t('Show preview')
+        : expanded
+        ? t('Show less')
+        : t('Show more')}
     </button>
   );
 }
@@ -185,10 +161,5 @@ function isScalar(value: unknown): boolean {
 
 type KeyValueWellProps = {
   entries: Array<[string, unknown]>;
-  className?: string;
-};
-
-type TextWellProps = {
-  text: string;
   className?: string;
 };

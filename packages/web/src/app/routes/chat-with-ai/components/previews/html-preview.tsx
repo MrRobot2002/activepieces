@@ -7,6 +7,7 @@ import { DownloadButton } from '@/components/custom/download-button';
 import { CodeBlockCode } from '@/components/prompt-kit/code-block';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+import { lockedHtmlPage } from './locked-html-page';
 import { PreviewCard, PreviewIconButton } from './preview-card';
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -18,13 +19,6 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   }, [value, delayMs]);
 
   return debounced;
-}
-
-function lockedPage(html: string): string {
-  const escaped = html.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${t(
-    'HTML preview',
-  )}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style></head><body><iframe sandbox="" srcdoc="${escaped}"></iframe></body></html>`;
 }
 
 function HtmlFrame({ html, className }: { html: string; className?: string }) {
@@ -59,7 +53,9 @@ export function HtmlPreview({
 
   const openInNewTab = () => {
     if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
-    const blob = new Blob([lockedPage(html)], { type: 'text/html' });
+    const blob = new Blob([lockedHtmlPage(html, t('HTML preview'))], {
+      type: 'text/html',
+    });
     blobUrlRef.current = URL.createObjectURL(blob);
     window.open(blobUrlRef.current, '_blank', 'noopener,noreferrer');
   };
