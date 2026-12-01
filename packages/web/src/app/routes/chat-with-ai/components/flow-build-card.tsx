@@ -353,7 +353,10 @@ function FlowAppLogos({ flow }: { flow: PopulatedFlow | null }) {
       {summaries.slice(0, MAX_LOGOS).map((piece) => (
         <Tooltip key={piece.name}>
           <TooltipTrigger asChild>
-            <span className="size-4 shrink-0">
+            <span
+              data-theme="light"
+              className="size-4 shrink-0 rounded-[3px] bg-gray-1"
+            >
               <ImageWithFallback
                 src={piece.logoUrl}
                 alt={piece.displayName}
