@@ -175,6 +175,19 @@ describe('gate decision failing', () => {
     expect(store.getState().toolCallMeta['gate_1']).toBeUndefined();
   });
 
+  it('does not restore after the interactions were reset mid-request', async () => {
+    const store = storeWithGate();
+    vi.mocked(chatApi.approveToolCall).mockImplementationOnce(async () => {
+      store.getState().resetInteractions();
+      throw new Error('x');
+    });
+    store.getState().approveGate('gate_1');
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.getState().toolCallMeta['gate_1']).toBeUndefined();
+  });
+
   it('does not restore a card the user answered by typing', async () => {
     const store = storeWithGate();
     await fail(() =>

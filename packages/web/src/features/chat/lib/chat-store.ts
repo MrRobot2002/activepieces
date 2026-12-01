@@ -42,13 +42,13 @@ function decideGate(
   const { conversationId, interactionEpoch } = before;
   store.set((prev) => dismissAndCleanup(prev, gateId));
   void chatApi.approveToolCall({ gateId, approved, payload }).catch(() => {
-    toast.error(t("Couldn't send your decision. Try again."));
     const now = store.get();
     const sameSession =
       now.conversationId === conversationId &&
       now.interactionEpoch === interactionEpoch;
     if (restoreOnFailure && meta?.actionPreview && sameSession) {
       store.set((prev) => restoreGate(prev, gateId, meta));
+      toast.error(t("Couldn't send your decision. Try again."));
     }
   });
 }

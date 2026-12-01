@@ -1,6 +1,6 @@
 import { ActionPreviewEvent } from '@activepieces/shared';
 import { t } from 'i18next';
-import { useCallback, useId, useRef, useState } from 'react';
+import { MutableRefObject, useCallback, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { piecesHooks } from '@/features/pieces/hooks/pieces-hooks';
@@ -33,6 +33,7 @@ function ActionPreviewBody({
   const [submitted, setSubmitted] = useState(false);
   const submittedRef = useRef(false);
   const [showAll, setShowAll] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const tableId = useId();
   const { summary } = piecesHooks.usePieceSummary({
     name: normalizePieceName(preview.pieceName),
@@ -86,7 +87,12 @@ function ActionPreviewBody({
 
       {preview.isBatch
         ? samples.length > 0 && (
-            <BatchTable samples={samples} open={showAll} contentId={tableId} />
+            <BatchTable
+              samples={samples}
+              open={showAll}
+              contentId={tableId}
+              scrollRef={scrollRef}
+            />
           )
         : entries.length > 0 && (
             <KeyValueWell
@@ -111,7 +117,12 @@ function ActionPreviewBody({
                 type="button"
                 aria-expanded={showAll}
                 aria-controls={tableId}
-                onClick={() => setShowAll((open) => !open)}
+                onClick={() => {
+                  if (showAll && scrollRef.current) {
+                    scrollRef.current.scrollTop = 0;
+                  }
+                  setShowAll((open) => !open);
+                }}
                 className="rounded-sm text-sm font-medium text-accent-11 outline-none focus-visible:ring-1 focus-visible:ring-gray-8"
               >
                 {showAll ? t('Show less') : t('Show all')}
@@ -147,27 +158,31 @@ function ActionPreviewBody({
   );
 }
 
-function BatchTable({ samples, open, contentId }: BatchTableProps) {
+function BatchTable({ samples, open, contentId, scrollRef }: BatchTableProps) {
   const columns = unionKeys(samples);
   const [heights, setHeights] = useState<TableHeights | null>(null);
 
-  const measureRef = useCallback((node: HTMLDivElement | null) => {
-    const table = node?.querySelector('table');
-    if (!table) return;
-    const measure = () => {
-      const next = measureTable(table);
-      setHeights((prev) =>
-        prev && prev.folded === next.folded && prev.opened === next.opened
-          ? prev
-          : next,
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(table);
-    return () => observer.disconnect();
-  }, []);
+  const measureRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      const table = node?.querySelector('table');
+      if (!table) return;
+      const measure = () => {
+        const next = measureTable(table);
+        setHeights((prev) =>
+          prev && prev.folded === next.folded && prev.opened === next.opened
+            ? prev
+            : next,
+        );
+      };
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(table);
+      return () => observer.disconnect();
+    },
+    [scrollRef],
+  );
 
   const expandable = samples.length > COLLAPSED_ROWS;
   const maxHeight =
@@ -310,6 +325,14 @@ const COLLAPSED_ROWS = 3;
 const MAX_VERB_LENGTH = 24;
 const APPROVE_VERBS = new Set([
   'add',
+  'edit',
+  'insert',
+  'mark',
+  'merge',
+  'set',
+  'start',
+  'submit',
+  'trigger',
   'append',
   'archive',
   'assign',
@@ -362,6 +385,7 @@ type BatchTableProps = {
   samples: Record<string, unknown>[];
   open: boolean;
   contentId: string;
+  scrollRef: MutableRefObject<HTMLDivElement | null>;
 };
 
 type TableHeights = { folded: number; opened: number };
