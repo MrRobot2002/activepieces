@@ -36,9 +36,11 @@ export function ActionReceiptCard({
   const failed = receipt.status === 'failed';
   const output = useMemo(() => tryParseJson(receipt.output), [receipt.output]);
   const errorInMeta = failed && !!inGroup && !!receipt.errorMessage;
-  const detail =
-    failed && !errorInMeta ? receipt.errorMessage || output : output;
-  const foldable = !isEmptyOutput(detail);
+  const details = [
+    failed && !errorInMeta ? receipt.errorMessage : undefined,
+    output,
+  ].filter((part) => !isEmptyOutput(part));
+  const foldable = details.length > 0;
   const [open, setOpen] = useState(failed && !inGroup);
   const { summary } = piecesHooks.usePieceSummary({
     name: normalizePieceName(receipt.pieceName),
@@ -94,7 +96,11 @@ export function ActionReceiptCard({
           </CollapsibleTrigger>
           <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none">
             <div className="pt-3">
-              <Detail detail={detail} />
+              <div className="flex flex-col gap-2">
+                {details.map((detail, index) => (
+                  <Detail key={index} detail={detail} />
+                ))}
+              </div>
             </div>
           </CollapsibleContent>
         </Collapsible>

@@ -407,6 +407,20 @@ export const executeAgentRunJob: JobHandler<ExecuteAgentRunJobData, FireAndForge
                 tierFailureMessage = turn.allModelsFailed && !isNil(config.platformTier)
                     ? `All ${turnModels.length} models in tier ${config.platformTier.name} failed (${turnModels.map((candidate) => candidate.modelId).join(', ')}). Last error: ${apErrorOf(streamError)?.message ?? formatPieceError(streamError).message}`
                     : undefined
+                if (uiParts.length > turnParts.length) {
+                    await tryCatch(() => ctx.apiClient.updateAgentProgress({
+                        conversationId,
+                        runId,
+                        turn: {
+                            baseMessageCount: config.allMessages.length,
+                            messages: accumulatedResponseMessages,
+                            baseUiMessageCount: config.previousUiMessages.length,
+                            uiMessages: [
+                                { role: PersistedAgentRole.ASSISTANT, parts: uiParts, thinkingDurationMs: Date.now() - thinkingStartTime, tainted: taintState.readInThisReply() },
+                            ],
+                        },
+                    }))
+                }
                 throw streamError
             }
 
