@@ -1,13 +1,13 @@
 import { ActionPreviewEvent } from '@activepieces/shared';
 import { t } from 'i18next';
-import { MutableRefObject, useCallback, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { piecesHooks } from '@/features/pieces/hooks/pieces-hooks';
-import { cn } from '@/lib/utils';
 
 import { normalizePieceName } from '../lib/message-parsers';
 
+import { BatchApprovalTable } from './chat-ui/batch-approval-table';
 import { CardEnter } from './chat-ui/card-enter';
 import { cardMeta } from './chat-ui/card-meta';
 import {
@@ -87,9 +87,10 @@ function ActionPreviewBody({
 
       {preview.isBatch
         ? samples.length > 0 && (
-            <BatchTable
+            <BatchApprovalTable
               samples={samples}
               open={showAll}
+              foldedRows={COLLAPSED_ROWS}
               contentId={tableId}
               scrollRef={scrollRef}
             />
@@ -120,6 +121,7 @@ function ActionPreviewBody({
                 onClick={() => {
                   if (showAll && scrollRef.current) {
                     scrollRef.current.scrollTop = 0;
+                    scrollRef.current.scrollLeft = 0;
                   }
                   setShowAll((open) => !open);
                 }}
@@ -158,143 +160,6 @@ function ActionPreviewBody({
   );
 }
 
-function BatchTable({ samples, open, contentId, scrollRef }: BatchTableProps) {
-  const columns = unionKeys(samples);
-  const [heights, setHeights] = useState<TableHeights | null>(null);
-
-  const measureRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      scrollRef.current = node;
-      const table = node?.querySelector('table');
-      if (!table) return;
-      const measure = () => {
-        const next = measureTable(table);
-        setHeights((prev) =>
-          prev && prev.folded === next.folded && prev.opened === next.opened
-            ? prev
-            : next,
-        );
-      };
-      measure();
-      if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(measure);
-      observer.observe(table);
-      return () => observer.disconnect();
-    },
-    [scrollRef],
-  );
-
-  const expandable = samples.length > COLLAPSED_ROWS;
-  const maxHeight =
-    expandable && heights
-      ? open
-        ? heights.opened
-        : heights.folded
-      : undefined;
-
-  return (
-    <div className="@container">
-      <div
-        ref={measureRef}
-        id={contentId}
-        role="region"
-        aria-label={t('Batch items')}
-        tabIndex={open ? 0 : undefined}
-        className={cn(
-          'overflow-x-hidden rounded-lg border border-gray-4 transition-[max-height] duration-(--dur-move) ease-(--ease-ap-out) outline-none focus-visible:ring-1 focus-visible:ring-gray-8 motion-reduce:transition-none',
-          open ? 'overflow-y-auto' : 'overflow-y-hidden',
-        )}
-        style={{ maxHeight }}
-      >
-        <table
-          aria-label={t('Items to approve')}
-          className="w-full table-fixed border-separate border-spacing-0 text-sm"
-        >
-          <thead>
-            <tr>
-              {columns.map((column, i) => (
-                <th
-                  key={column}
-                  scope="col"
-                  className={cn(
-                    'sticky top-0 z-10 bg-gray-2 px-3 py-2.5 text-start text-[13px] leading-5 font-medium text-gray-11',
-                    columnClass(i),
-                  )}
-                >
-                  <div className="flex items-baseline gap-2">
-                    <span className="truncate">{column}</span>
-                    <HiddenFieldsHint columnIndex={i} total={columns.length} />
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {samples.map((row, rowIndex) => (
-              <tr
-                key={rowIndex}
-                inert={!open && rowIndex >= COLLAPSED_ROWS ? true : undefined}
-              >
-                {columns.map((column, i) => {
-                  const text = cellText(row[column]);
-                  return (
-                    <td
-                      key={column}
-                      className={cn(
-                        'border-t border-gray-4 px-3 py-2.5 text-gray-12',
-                        columnClass(i),
-                      )}
-                    >
-                      <div className="truncate" title={text}>
-                        {text}
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function HiddenFieldsHint({ columnIndex, total }: HiddenFieldsHintProps) {
-  const tier = HINT_TIERS[columnIndex];
-  if (!tier) return null;
-  const hidden = total - tier.visible;
-  if (hidden <= 0) return null;
-  return (
-    <span
-      className={cn(
-        'shrink-0 text-xs font-normal whitespace-nowrap text-gray-9',
-        tier.className,
-      )}
-    >
-      {t('+{count, plural, =1 {1 field} other {# fields}}', { count: hidden })}
-    </span>
-  );
-}
-
-function columnClass(index: number): string {
-  return COLUMN_CLASSES[index] ?? 'hidden';
-}
-
-function measureTable(table: HTMLTableElement): TableHeights {
-  const head = table.tHead?.offsetHeight ?? 0;
-  const rows = Array.from(table.tBodies[0]?.rows ?? []).map(
-    (row) => row.offsetHeight,
-  );
-  const sum = (heights: number[]) =>
-    heights.reduce((total, height) => total + height, 0);
-  const half = (rows[OPENED_ROWS] ?? 0) / 2;
-  return {
-    folded: head + sum(rows.slice(0, COLLAPSED_ROWS)) + BORDER_HEIGHT,
-    opened: head + sum(rows.slice(0, OPENED_ROWS)) + half + BORDER_HEIGHT,
-  };
-}
-
 function approveLabel(preview: ActionPreviewEvent): string {
   const title = preview.actionDisplayName;
   const firstWord = title.split(' ')[0]?.toLowerCase() ?? '';
@@ -304,21 +169,6 @@ function approveLabel(preview: ActionPreviewEvent): string {
     !/[_:—]/.test(title) &&
     APPROVE_VERBS.has(firstWord);
   return isShortVerb ? title : t('Run');
-}
-
-function unionKeys(samples: Record<string, unknown>[]): string[] {
-  const keys: string[] = [];
-  for (const sample of samples) {
-    for (const key of Object.keys(sample)) {
-      if (key !== 'auth' && !keys.includes(key)) keys.push(key);
-    }
-  }
-  return keys;
-}
-
-function cellText(value: unknown): string {
-  if (value == null) return '';
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 const COLLAPSED_ROWS = 3;
@@ -360,34 +210,8 @@ const APPROVE_VERBS = new Set([
   'update',
   'upload',
 ]);
-const OPENED_ROWS = 6;
-const BORDER_HEIGHT = 2;
-const COLUMN_CLASSES = [
-  'w-[55%] @min-[480px]:w-[220px]',
-  '@min-[480px]:w-[110px]',
-  'hidden @min-[480px]:table-cell @min-[480px]:w-[110px]',
-  'hidden @min-[640px]:table-cell',
-];
-const HINT_TIERS: Array<{ visible: number; className: string } | undefined> = [
-  undefined,
-  { visible: 2, className: '@min-[480px]:hidden' },
-  { visible: 3, className: 'hidden @min-[480px]:inline @min-[640px]:hidden' },
-  { visible: 4, className: 'hidden @min-[640px]:inline' },
-];
-
 type ActionPreviewCardProps = {
   preview: ActionPreviewEvent;
   onRun: () => void;
   onCancel: () => void;
 };
-
-type BatchTableProps = {
-  samples: Record<string, unknown>[];
-  open: boolean;
-  contentId: string;
-  scrollRef: MutableRefObject<HTMLDivElement | null>;
-};
-
-type TableHeights = { folded: number; opened: number };
-
-type HiddenFieldsHintProps = { columnIndex: number; total: number };

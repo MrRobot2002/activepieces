@@ -4179,7 +4179,6 @@
   "{shown} of {total} items": "{shown} of {total} items",
   "Batch items": "Batch items",
   "Items to approve": "Items to approve",
-  "+{count, plural, =1 {1 field} other {# fields}}": "+{count, plural, =1 {1 field} other {# fields}}",
   "Show preview": "Show preview",
   "Hide preview": "Hide preview",
   "Couldn't send your decision. Try again.": "Couldn't send your decision. Try again."
