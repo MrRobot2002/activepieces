@@ -100,7 +100,7 @@ function toResults({ raw }: { raw: unknown }): WebSearchApiResult['results'] {
 
 function searxngError({ error, baseUrl }: { error: unknown, baseUrl: string }): ActivepiecesError {
     if (safeHttp.isSsrfFilterError(error)) {
-        return searchError(`Activepieces blocked the request to ${baseUrl} because it points to a private or internal address. Add that IP or CIDR range to AP_SSRF_ALLOW_LIST on the app and the worker.`)
+        return searchError(`The request to ${baseUrl} was blocked because it points to a private or internal address. Add that IP or CIDR range to AP_SSRF_ALLOW_LIST on the app and the worker.`)
     }
     const status = isAxiosError(error) ? error.response?.status : undefined
     switch (status) {
@@ -109,7 +109,7 @@ function searxngError({ error, baseUrl }: { error: unknown, baseUrl: string }): 
         case 403:
             return searchError(jsonDisabledMessage({ baseUrl }))
         case 429:
-            return searchError(`The SearXNG limiter at ${baseUrl} blocked the request. Add the Activepieces server IP to pass_ip in limiter.toml, or turn the limiter off.`)
+            return searchError(`The SearXNG limiter at ${baseUrl} blocked the request. Add this server's IP to pass_ip in limiter.toml, or turn the limiter off.`)
     }
     const detail = error instanceof Error ? error.message : String(error)
     return searchError(`Could not reach SearXNG at ${baseUrl}: ${detail}`)

@@ -2379,6 +2379,7 @@
   "Enter a valid URL": "Enter a valid URL",
   "API Key (optional)": "API Key (optional)",
   "How to set up SearXNG": "How to set up SearXNG",
+  "your own {service}": "your own {service}",
   "Your own self-hosted metasearch engine.": "Your own self-hosted metasearch engine.",
   "The address of the OpenAI-compatible API, usually ending in /v1.": "The address of the OpenAI-compatible API, usually ending in /v1.",
   "The key the API expects. Stored encrypted.": "The key the API expects. Stored encrypted.",

@@ -4,6 +4,7 @@ import {
   AIProviderWithoutSensitiveData,
   AiToolCapability,
   AiToolConfigWithoutSensitiveData,
+  AiToolProvider,
 } from '@activepieces/shared';
 import { t } from 'i18next';
 import {
@@ -319,7 +320,9 @@ function CapabilityOptions({
             innerClassName="p-0.5"
           />
           <span className="text-gray-12">
-            {t('{service} API key', { service: provider.name })}
+            {provider.id === AiToolProvider.SEARXNG
+              ? t('your own {service}', { service: provider.name })
+              : t('{service} API key', { service: provider.name })}
           </span>
         </span>
       ))}
