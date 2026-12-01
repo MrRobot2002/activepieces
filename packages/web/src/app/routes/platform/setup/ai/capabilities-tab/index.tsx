@@ -178,7 +178,12 @@ function CapabilityCard({
     capabilityInfo.capability !== AiToolCapability.WEB_SCRAPING;
 
   return (
-    <div className={cn(adminSurface.card, 'group flex flex-col')}>
+    <div
+      className={cn(adminSurface.card, 'group flex flex-col')}
+      data-testid={`ai-capability-card-${kebabCapability(
+        capabilityInfo.capability,
+      )}`}
+    >
       <div className="flex items-start gap-3 p-5">
         <div
           className={cn(
@@ -224,6 +229,8 @@ function CapabilityCard({
                   variant="ghost"
                   size="icon-sm"
                   className="text-gray-11 opacity-0 transition-opacity hover:text-danger-11 group-focus-within:opacity-100 group-hover:opacity-100"
+                  aria-label={t('Reset {name}', { name: capabilityInfo.name })}
+                  data-testid="ai-capability-reset"
                   {...adminControl(AdminControl.AI_CAPABILITY_RESET_OPEN)}
                 >
                   <Trash2 className="size-4" />
@@ -247,6 +254,7 @@ function CapabilityCard({
                 <Button
                   variant="outline"
                   size="sm"
+                  data-testid="ai-capability-open"
                   {...adminControl(AdminControl.AI_CAPABILITY_OPEN)}
                 >
                   {inUse ? t('Change') : t('Set up')}
@@ -256,7 +264,10 @@ function CapabilityCard({
           </div>
         </div>
       </div>
-      <div className="mt-auto flex min-h-11 min-w-0 items-center gap-2 border-t px-5 py-2.5 text-xs text-gray-11">
+      <div
+        className="mt-auto flex min-h-11 min-w-0 items-center gap-2 border-t px-5 py-2.5 text-xs text-gray-11"
+        data-testid="ai-capability-status"
+      >
         {inUse ? (
           <CapabilityInUse sourceName={sourceName} modelId={chosenModelId} />
         ) : (
@@ -268,6 +279,10 @@ function CapabilityCard({
       </div>
     </div>
   );
+}
+
+function kebabCapability(capability: AiToolCapability): string {
+  return capability.toLowerCase().replaceAll('_', '-');
 }
 
 function CapabilityInUse({

@@ -300,7 +300,7 @@ function CapabilityForm({
                     }}
                   >
                     <FormControl>
-                      <SelectTrigger>
+                      <SelectTrigger data-testid="ai-capability-source">
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
@@ -405,6 +405,7 @@ function CapabilityForm({
                       {...field}
                       autoComplete="off"
                       placeholder="http://searxng.internal:8080"
+                      data-testid="ai-capability-base-url"
                     />
                   </FormControl>
                   <FormMessage />
@@ -427,6 +428,7 @@ function CapabilityForm({
                       {...field}
                       type="password"
                       autoComplete="off"
+                      data-testid="ai-capability-api-key"
                       placeholder={
                         source === savedKeyProvider
                           ? t('Enter a new key to replace the saved one')
@@ -457,7 +459,10 @@ function CapabilityForm({
           )}
 
           {form.formState.errors.root?.serverError && (
-            <p className="text-sm text-danger-11">
+            <p
+              className="text-sm text-danger-11"
+              data-testid="ai-capability-error"
+            >
               {form.formState.errors.root.serverError.message}
             </p>
           )}
@@ -476,6 +481,7 @@ function CapabilityForm({
               disabled={sourceCount === 0}
               loading={saving}
               {...adminControl(AdminControl.AI_CAPABILITY_SUBMIT)}
+              data-testid="ai-capability-submit"
             >
               {t('Save')}
             </Button>
