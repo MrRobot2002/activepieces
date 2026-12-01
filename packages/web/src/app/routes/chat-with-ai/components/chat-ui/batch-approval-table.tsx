@@ -24,7 +24,6 @@ export function BatchApprovalTable({
       let animation = 0;
       const syncEdges = () => {
         const edges = batchScrollEdges(node);
-        frame.dataset.start = String(edges.start);
         frame.dataset.end = String(edges.end);
       };
       const scheduleEdges = () => {
@@ -37,6 +36,7 @@ export function BatchApprovalTable({
       const measure = () => {
         const next = measureTable({ table, node, foldedRows });
         frame.style.setProperty('--scrollbar', `${next.scrollbar}px`);
+        frame.style.setProperty('--head', `${next.head}px`);
         setMetrics((prev) =>
           prev &&
           prev.folded === next.folded &&
@@ -82,7 +82,7 @@ export function BatchApprovalTable({
           aria-label={t('Batch items')}
           tabIndex={metrics?.scrollable || open ? 0 : undefined}
           className={cn(
-            'overflow-x-auto overscroll-x-contain rounded-lg border border-gray-4 transition-[max-height] duration-(--dur-move) ease-(--ease-ap-out) outline-none [scrollbar-color:var(--color-gray-7)_transparent] [scrollbar-width:thin] focus-visible:ring-1 focus-visible:ring-gray-8 motion-reduce:transition-none',
+            'overflow-x-auto overscroll-x-contain rounded-lg border border-gray-4 transition-[max-height] duration-(--dur-move) ease-(--ease-ap-out) outline-none [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-7 [&::-webkit-scrollbar-thumb:hover]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent [@supports(not_selector(::-webkit-scrollbar))]:[scrollbar-color:var(--color-gray-7)_transparent] [@supports(not_selector(::-webkit-scrollbar))]:[scrollbar-width:thin] focus-visible:ring-1 focus-visible:ring-gray-8 motion-reduce:transition-none',
             open ? 'overflow-y-auto' : 'overflow-y-hidden',
           )}
           style={{ maxHeight }}
@@ -113,7 +113,7 @@ export function BatchApprovalTable({
                     scope="col"
                     className={cn(
                       'sticky top-0 truncate bg-gray-2 px-3 py-2.5 text-start text-[13px] leading-5 font-medium text-gray-11',
-                      i === 0 ? 'left-0 z-20' : 'z-10',
+                      i === 0 ? 'left-0 z-20 border-r border-gray-4' : 'z-10',
                     )}
                   >
                     {column}
@@ -134,7 +134,8 @@ export function BatchApprovalTable({
                         key={column}
                         className={cn(
                           'border-t border-gray-4 px-3 py-2.5 text-gray-12',
-                          i === 0 && 'sticky left-0 z-[1] bg-panel',
+                          i === 0 &&
+                            'sticky left-0 z-[1] border-r border-gray-4 bg-panel',
                         )}
                       >
                         <div className="truncate" title={text}>
@@ -150,11 +151,14 @@ export function BatchApprovalTable({
         </div>
         <div
           aria-hidden
-          className="pointer-events-none absolute top-px right-px bottom-[calc(var(--scrollbar,0px)+1px)] w-8 rounded-r-lg bg-linear-to-l from-panel to-transparent opacity-0 transition-opacity duration-(--dur-micro) group-data-[end=true]/table:opacity-100 motion-reduce:transition-none"
+          className={cn(FADE_CLASS, 'top-px h-[var(--head)] from-gray-2')}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute top-px bottom-[calc(var(--scrollbar,0px)+1px)] left-[161px] @min-[480px]:left-[221px] w-6 bg-linear-to-r from-panel to-transparent opacity-0 transition-opacity duration-(--dur-micro) group-data-[start=true]/table:opacity-100 motion-reduce:transition-none"
+          className={cn(
+            FADE_CLASS,
+            'top-[calc(var(--head)+1px)] bottom-[calc(var(--scrollbar,0px)+1px)] from-panel',
+          )}
         />
       </div>
     </div>
@@ -186,6 +190,7 @@ function measureTable({
     folded: head + sum(rows.slice(0, foldedRows)) + chrome,
     opened: head + sum(rows.slice(0, OPENED_ROWS)) + half + chrome,
     scrollbar,
+    head,
     scrollable: node.scrollWidth > node.clientWidth + 1,
   };
 }
@@ -208,6 +213,8 @@ function cellText(value: unknown): string {
 const OPENED_ROWS = 6;
 const BORDER_HEIGHT = 2;
 const OTHER_COLUMN_WIDTH = 120;
+const FADE_CLASS =
+  'pointer-events-none absolute right-px w-8 bg-linear-to-l to-transparent opacity-0 transition-opacity duration-(--dur-micro) group-data-[end=true]/table:opacity-100 motion-reduce:transition-none';
 const FIRST_COLUMN_CLASS = 'w-[160px] @min-[480px]:w-[220px]';
 
 type BatchApprovalTableProps = {
@@ -222,5 +229,6 @@ type TableMetrics = {
   folded: number;
   opened: number;
   scrollbar: number;
+  head: number;
   scrollable: boolean;
 };
