@@ -232,9 +232,8 @@ function withoutUndeclaredKeys({ schema, input }: { schema: unknown, input: Reco
 }
 
 async function withOuterLabels({ target, outer, input }: { target: ToolSet[string], outer: Record<string, unknown>, input: Record<string, unknown> }): Promise<Record<string, unknown>> {
-    const schema = plainJsonSchema(await asSchema(target.inputSchema).jsonSchema)
-    const labelKeys = [...await workerLabelKeys(schema)]
-    const labels = Object.fromEntries(labelKeys
+    const labelKeys = await workerLabelKeys(plainJsonSchema(await asSchema(target.inputSchema).jsonSchema))
+    const labels = Object.fromEntries([...labelKeys]
         .filter((key) => input[key] === undefined && typeof outer[key] === 'string')
         .map((key) => [key, outer[key]]))
     return { ...input, ...labels }

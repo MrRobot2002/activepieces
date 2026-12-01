@@ -162,7 +162,7 @@ export function createCrossProjectTools({ executeTool, eventEmitter, waitForAppr
                         input: toolInput.input ?? {},
                         isBatch: !!isBatch,
                         batchCount: isBatch ? toolInput.items!.length : undefined,
-                        batchSamples: isBatch ? gatedInputs.slice(0, 3) : undefined,
+                        batchSamples: isBatch ? gatedInputs.slice(0, MAX_PREVIEW_SAMPLES) : undefined,
                     }
                     eventEmitter.emitActionPreview(previewData)
                     if (onGateOpened) {
@@ -174,7 +174,7 @@ export function createCrossProjectTools({ executeTool, eventEmitter, waitForAppr
                                 pieceName: toolInput.pieceName,
                                 actionName: toolInput.actionName,
                                 input: toolInput.input ?? {},
-                                items: isBatch ? gatedInputs.slice(0, 3) : undefined,
+                                items: isBatch ? gatedInputs.slice(0, MAX_PREVIEW_SAMPLES) : undefined,
                                 batchCount: isBatch ? toolInput.items!.length : undefined,
                             },
                         }))
@@ -350,6 +350,7 @@ function hasAuthInput(input: Record<string, unknown>): boolean {
 }
 
 const MAX_MISSING_CONNECTION_FAILURES = 2
+const MAX_PREVIEW_SAMPLES = 50
 
 export type ProgressGuard = ReturnType<typeof createProgressGuard>
 

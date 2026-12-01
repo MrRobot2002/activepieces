@@ -1057,6 +1057,25 @@ describe('buildPlanSync', () => {
             expect(errors()).toEqual([undefined, undefined])
         })
 
+        it('stays with its own step when two steps share a name', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+            const twins = (problems: (string | undefined)[]) => ({ structuredContent: { flowId: 'f1', displayName: 'Email triage', flowSteps: problems.map((problem) => ({ displayName: 'Classify urgency', state: 'problem', ...(problem === undefined ? {} : { problem }) })) } })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: twins(['Fill in Subject', undefined]) })
+            onFlowToolResult({ toolName: 'ap_add_step', result: twins([undefined, undefined]) })
+
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual(['Fill in Subject', undefined])
+        })
+
+        it('is not carried over when the new result reports a problem of its own', async () => {
+            const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
+
+            onFlowToolResult({ toolName: 'ap_build_flow', result: withProblem('Fill in Channel') })
+            onFlowToolResult({ toolName: 'ap_add_step', result: withProblem('Choose a Slack connection for this step') })
+
+            expect(plans.at(-1)?.steps.map((step) => step.error)).toEqual([undefined, 'Choose a Slack connection for this step'])
+        })
+
         it('is dropped when a field edit leaves the step failed without text', async () => {
             const { plans, onFlowToolResult } = await planAt({ phase: 'failed' })
 

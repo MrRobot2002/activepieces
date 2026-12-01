@@ -302,11 +302,17 @@ function keepProblems({ previous, built }: { previous: BuiltFlow | undefined, bu
     if (isNil(previous)) {
         return built
     }
+    if (built.steps.some((step) => !isNil(step.problem))) {
+        return built
+    }
+    const seen = new Map<string, number>()
     return {
         ...built,
         steps: built.steps.map((step) => {
-            const earlier = previous.steps.find((candidate) => candidate.label === step.label)
-            return step.done || !isNil(step.problem) || isNil(earlier?.problem) ? step : { ...step, problem: earlier.problem }
+            const occurrence = seen.get(step.label) ?? 0
+            seen.set(step.label, occurrence + 1)
+            const earlier = previous.steps.filter((candidate) => candidate.label === step.label)[occurrence]
+            return step.done || isNil(earlier?.problem) ? step : { ...step, problem: earlier.problem }
         }),
     }
 }

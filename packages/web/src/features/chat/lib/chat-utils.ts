@@ -1,4 +1,9 @@
-import { AIProviderName, isNil, isObject } from '@activepieces/core-utils';
+import {
+  AIProviderName,
+  isNil,
+  isObject,
+  spreadIfDefined,
+} from '@activepieces/core-utils';
 import {
   ActionReceiptEvent,
   BuildPlanEvent,
@@ -573,7 +578,7 @@ function parseSteps(value: unknown): BuildPlanStep[] | null {
       id,
       label,
       status: validStatus,
-      ...(trimmedError ? { error: trimmedError } : {}),
+      ...spreadIfDefined('error', trimmedError || undefined),
     });
   }
   return steps;
